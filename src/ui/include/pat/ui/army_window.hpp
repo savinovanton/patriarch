@@ -99,6 +99,11 @@ public:
     ~ArmyWindow();
 
     void set_handlers(OrderHandler order, ReportHandler report);
+    /// Return to the roster only on a user-initiated exit, never on a host reset.
+    void set_return_handler(std::function<void()> handler);
+    /// With no destination selected, Move opens the host's map, never a default province.
+    void set_destination_handler(std::function<void()> handler);
+    void show_destination(const ArmySnapshot& snapshot);
     /// Change revision on any change to the order terms or available targets.
     void show(const ArmySnapshot& snapshot);
     void close();

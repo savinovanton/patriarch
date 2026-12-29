@@ -1,0 +1,19 @@
+/* Shared paper, status rail and dark inspector from the army review boards, 1920 x 1080. */
+#sheet { left: 132dp; top: 161dp; width: 1272dp; height: 682dp; border: 1dp $line; border-radius: 2dp; }
+#edge { left: 132dp; top: 161dp; width: 1272dp; height: 3dp; }
+#heading { left: 203dp; top: 185dp; width: 885dp; height: 59dp; font-size: 37dp; overflow: hidden; }
+#subtitle { left: 203dp; top: 245dp; width: 885dp; height: 45dp; font-size: $type_16; white-space: pre-wrap; overflow: auto; }
+#metric { left: 1107dp; top: 179dp; width: 265dp; height: 100dp; background-color: $paper2; border: 1dp $line; border-radius: 2dp; tab-index: auto; }
+#metric-title { left: 16dp; top: 10dp; width: 227dp; height: 34dp; color: $muted; font-size: $type_15; }
+#metric-value { left: 16dp; top: 45dp; width: 237dp; height: 47dp; font-family: $serif; font-size: $type_25; overflow: auto; }
+#divider { left: 164dp; top: 297dp; width: 1208dp; height: 1dp; }
+#notice { left: 164dp; top: 741dp; width: 1208dp; height: 25dp; font-size: $type_13; color: $muted; overflow: auto; }
+#footer-rule { left: 164dp; top: 771dp; width: 1208dp; height: 1dp; background-color: $line; }
+#close { left: 1375dp; top: 167dp; width: 23dp; height: 23dp; padding: 0; border: 0; font-size: $type_21; justify-content: center; }
+.kbd #close:focus { padding: 0; border: 1dp $gold; }
+#inspector { left: 1428dp; top: 161dp; width: 452dp; height: 556dp; background-color: $panel; border: 1dp $gold; color: $light; }
+#inspector-caption { left: 22dp; top: 24dp; right: 22dp; height: 48dp; font-family: $serif; font-size: $type_25; color: $gold; }
+#inspector-value { left: 22dp; top: 90dp; right: 22dp; height: 100dp; font-family: $serif; font-size: $type_33; white-space: pre-wrap; overflow: auto; }
+#inspector-note { left: 22dp; top: 205dp; right: 22dp; height: 100dp; font-size: $type_17; white-space: pre-wrap; overflow: auto; }
+#inspector-rule { left: 22dp; right: 22dp; top: 322dp; height: 1dp; background-color: $line; }
+#inspector-body { left: 22dp; top: 346dp; right: 22dp; bottom: 24dp; font-size: $type_17; color: $quiet; white-space: pre-wrap; overflow: auto; }

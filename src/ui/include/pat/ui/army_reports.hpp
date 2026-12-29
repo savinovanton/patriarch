@@ -19,6 +19,7 @@ struct BattleBranchView {
 struct BattleSideReportView {
     std::uint32_t army = 0;
     std::string owner, commander, fate;
+    std::string morale_before, morale_after;
     bool winner = false;
     std::int64_t power = 0;
     std::uint64_t people = 0, lost = 0;
@@ -38,7 +39,7 @@ struct BattleDecidingFactorView {
 /// Historical values remain valid after the participating armies disappear.
 struct BattleReportView {
     std::uint32_t report = 0;
-    std::string date, province, kind;
+    std::string date, province, kind, retreat_to;
     std::uint8_t winner_side = 0;
     std::uint16_t p_win_pm = 0;
     std::string probability;

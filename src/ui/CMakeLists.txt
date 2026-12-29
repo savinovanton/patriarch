@@ -5,6 +5,10 @@ add_library(patriarch_ui STATIC
     include/pat/ui/army_reports.hpp
     include/pat/ui/army_views.hpp
     include/pat/ui/army_window.hpp
+    include/pat/ui/army_dispatch_window.hpp
+    include/pat/ui/army_map_window.hpp
+    include/pat/ui/army_muster_window.hpp
+    include/pat/ui/army_roster_window.hpp
     include/pat/ui/character_snapshot.hpp
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
@@ -71,6 +75,10 @@ add_library(patriarch_ui STATIC
     agenda_panel.cpp
     art_paths.hpp
     army_window.cpp
+    army_dispatch_window.cpp
+    army_map_window.cpp
+    army_muster_window.cpp
+    army_roster_window.cpp
     character_snapshot.cpp
     character_window.cpp
     family_tree_layout.cpp

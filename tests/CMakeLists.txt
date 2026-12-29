@@ -415,6 +415,10 @@ if(PATRIARCH_BUILD_ENGINE)
         action_feedback_test.cpp
         action_view_test.cpp
         army_window_test.cpp
+        army_dispatch_window_test.cpp
+        army_map_window_test.cpp
+        army_muster_window_test.cpp
+        army_roster_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
         bird_flocks_test.cpp
@@ -441,6 +445,9 @@ if(PATRIARCH_BUILD_ENGINE)
         family_tree_layout_test.cpp
         family_tree_window_test.cpp
         crisis_notice_window_test.cpp
+        army_windows_test.cpp
+        ../apps/spike/army_windows.cpp
+        ../apps/spike/army_orders_review.cpp
         crisis_windows_test.cpp
         ../apps/spike/crisis_windows.cpp
         goal_window_test.cpp
@@ -508,6 +515,9 @@ if(PATRIARCH_BUILD_ENGINE)
         army_reports_test.cpp
         army_siege_view_test.cpp
         army_view_test.cpp
+        army_muster_view_test.cpp
+        army_notices_test.cpp
+        army_roster_test.cpp
         campaign_views_test.cpp
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp

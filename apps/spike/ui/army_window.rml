@@ -37,6 +37,7 @@
         <button id="split" class="btn order" data-class-is-disabled="!can_split" data-event-click="act('split')"><span>{{ split }}</span></button>
         <button id="dismiss" class="btn order" data-class-is-disabled="!can_dismiss" data-event-click="act('dismiss')"><span>{{ dismiss }}</span></button>
         <button id="history" class="btn" data-event-click="act('history')"><span>{{ history }}</span></button>
+        <button id="roster-return" class="btn" data-event-click="act('back')"><span>{{ roster_return }}</span></button>
     </div>
 
     <div class="page" data-if="page == 'card'">

@@ -21,8 +21,12 @@ public:
     using Paint = std::function<void()>;
     using Finish = std::function<void(bool applied)>;
 
-    DecisionReview(Latest latest, Checkpoint checkpoint, SubmitReviewedDecision submit,
-                   Preview preview, Paint paint, Finish finish);
+    DecisionReview(Latest latest,
+                   Checkpoint checkpoint,
+                   SubmitReviewedDecision submit,
+                   Preview preview,
+                   Paint paint,
+                   Finish finish);
     DecisionReview(const DecisionReview&) = delete;
     DecisionReview& operator=(const DecisionReview&) = delete;
 
@@ -36,6 +40,10 @@ public:
     void update();
     void frame_presented();
     void confirm();
+    /// Multi-choice dialogs compute their command from the very same paused quote, after
+    /// the player picks a target. The runner still owns the generation and validation.
+    [[nodiscard]] Snapshot selection_world() const { return paused_ ? before_orders_ : Snapshot{}; }
+    [[nodiscard]] bool confirm_selection(sim::Command choice);
     void reset();
 
 private:

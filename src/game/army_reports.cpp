@@ -43,6 +43,8 @@ ui::BattleSideReportView side(const ArmyContext& context, const BattleSide& save
     result.owner = army_owner(context, {saved.owner_kind, saved.owner});
     result.commander = army_person(context, saved.commander);
     result.fate = fate(context, saved.fate);
+    result.morale_before = format_decimal(context.loc, saved.morale_before, 2);
+    result.morale_after = format_decimal(context.loc, saved.morale_after, 2);
     result.winner = winner;
     result.power = saved.power;
     result.people = army_size(saved.comp_before);
@@ -76,6 +78,9 @@ std::optional<ui::BattleReportView> build_battle_report_view(const ArmyContext& 
     result.report = seq;
     result.date = date(context, saved.date);
     result.province = army_province(context, saved.province);
+    if (saved.retreat_to.valid() && (saved.sides[1U - saved.winner_side].owner == context.viewer ||
+                                     visible_military_province(context, saved.retreat_to)))
+        result.retreat_to = army_province(context, saved.retreat_to);
     const auto kind = saved.kind == BattleKind::Assault  ? "ui.army.report.kind.assault"
                       : saved.kind == BattleKind::Relief ? "ui.army.report.kind.relief"
                                                          : "ui.army.report.kind.field";

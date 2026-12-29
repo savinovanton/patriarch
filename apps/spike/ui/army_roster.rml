@@ -1,0 +1,81 @@
+<rml>
+<head>
+    <title>army roster</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="army_review.rcss"/>
+    <link type="text/rcss" href="army_roster.rcss"/>
+</head>
+<body id="army_roster" data-model="army_roster" data-event-keydown="key()">
+<div id="canvas">
+    <div id="sheet"></div>
+    <div id="edge"></div>
+    <div id="heading">{{ heading }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+    <div id="metric">
+        <div id="metric-title">{{ stat_label }}</div>
+        <div id="metric-value">{{ stat }}</div>
+    </div>
+    <div id="divider"></div>
+    <div id="primary-panel" class="roster-panel">
+        <div class="group-title">{{ primary }}</div>
+        <div class="group-rule"></div>
+        <button id="row-0" class="roster-row slot-0" data-if="filled_0" data-class-linked="linked_0"
+                data-attr-data-tip="tip_0" data-event-click="act('row0')">
+            <div class="row-title">{{ title_0 }}</div>
+            <div class="row-value">{{ detail_0 }}</div>
+        </button>
+        <button id="row-1" class="roster-row slot-1" data-if="filled_1" data-class-linked="linked_1"
+                data-attr-data-tip="tip_1" data-event-click="act('row1')">
+            <div class="row-title">{{ title_1 }}</div>
+            <div class="row-value">{{ detail_1 }}</div>
+        </button>
+        <button id="row-2" class="roster-row slot-2" data-if="filled_2" data-class-linked="linked_2"
+                data-attr-data-tip="tip_2" data-event-click="act('row2')">
+            <div class="row-title">{{ title_2 }}</div>
+            <div class="row-value">{{ detail_2 }}</div>
+        </button>
+        <div id="empty" data-if="is_empty">{{ empty_text }}</div>
+        <button id="previous" class="btn pager" data-if="has_previous" data-event-click="act('prev')"><span>{{ previous }}</span></button>
+        <div id="pages">{{ pages }}</div>
+        <button id="next" class="btn pager" data-if="has_next" data-event-click="act('next')"><span>{{ next_caption }}</span></button>
+    </div>
+    <div id="secondary-panel" class="roster-panel">
+        <div class="group-title">{{ secondary }}</div>
+        <div class="group-rule"></div>
+        <button id="row-3" class="roster-row slot-0" data-if="filled_3" data-class-linked="linked_3"
+                data-attr-data-tip="tip_3" data-event-click="act('row3')">
+            <div class="row-title">{{ title_3 }}</div>
+            <div class="row-value">{{ detail_3 }}</div>
+        </button>
+        <button id="row-4" class="roster-row slot-1" data-if="filled_4" data-class-linked="linked_4"
+                data-attr-data-tip="tip_4" data-event-click="act('row4')">
+            <div class="row-title">{{ title_4 }}</div>
+            <div class="row-value">{{ detail_4 }}</div>
+        </button>
+        <button id="row-5" class="roster-row slot-2" data-if="filled_5" data-class-linked="linked_5"
+                data-attr-data-tip="tip_5" data-event-click="act('row5')">
+            <div class="row-title">{{ title_5 }}</div>
+            <div class="row-value">{{ detail_5 }}</div>
+        </button>
+    </div>
+    <div id="notice">{{ notice }}</div>
+    <div id="footer-rule"></div>
+    <button id="action-0" class="btn roster-action btn-primary" data-if="available_0" data-event-click="act('action0')"><span>{{ caption_0 }}</span></button>
+    <button id="action-1" class="btn roster-action btn-primary" data-if="available_1" data-event-click="act('action1')"><span>{{ caption_1 }}</span></button>
+    <button id="action-2" class="btn roster-action" data-if="available_2" data-event-click="act('action2')"><span>{{ caption_2 }}</span></button>
+    <button id="action-3" class="btn roster-action" data-if="available_3" data-event-click="act('action3')"><span>{{ caption_3 }}</span></button>
+    <button id="action-4" class="btn roster-action" data-if="available_4" data-event-click="act('action4')"><span>{{ caption_4 }}</span></button>
+    <button id="action-5" class="btn roster-action" data-if="available_5" data-event-click="act('action5')"><span>{{ caption_5 }}</span></button>
+    <button id="close" class="btn" data-attr-title="close_caption" data-event-click="act('close')"><span>×</span></button>
+    <div id="inspector">
+        <div id="inspector-caption">{{ side_caption }}</div>
+        <div id="inspector-value">{{ side_value }}</div>
+        <div id="inspector-note">{{ side_note }}</div>
+        <div id="inspector-rule"></div>
+        <div id="inspector-body">{{ side_body }}</div>
+    </div>
+</div>
+</body>
+</rml>
