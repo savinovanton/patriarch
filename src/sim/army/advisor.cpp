@@ -86,8 +86,8 @@ ArmyAdvisor::estimate_siege(ArmyId id, ProvinceId province, economy::Breakdown* 
     return siege_week(rules_, start, *at->fort, std::array{arrival}, is_winter(date), progress);
 }
 
-std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const ArmyRules& rules) {
-    std::vector<Command> result;
+std::vector<ArmyProposal> propose_army_orders(const ArmySnapshot& facts, const ArmyRules& rules) {
+    std::vector<ArmyProposal> result;
     if (facts.owner.kind != OwnerKind::Crown && facts.owner.kind != OwnerKind::Dynasty)
         return result;
     const auto actor = facts.owner.dynasty;
@@ -109,6 +109,7 @@ std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const Army
         // same engagement. Reassess the survivors on the next operational turn.
         const Army* best = nullptr;
         std::int32_t eta = 0;
+        std::optional<std::uint16_t> win_pm;
         for (const auto& unit : facts.units) {
             const auto& row = unit.row;
             if (!dispatchable(facts, row) || std::ranges::find(reserved, row.id) != reserved.end())
@@ -122,6 +123,7 @@ std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const Army
                 const auto report = advisor.estimate_battle(row.id, site.rebels->id);
                 if (!report || report->p_win_pm < rules.ai_attack_min_pm)
                     continue;
+                win_pm = report->p_win_pm;
             } else if (!site.fort || !advisor.estimate_siege(row.id, site.province)) {
                 continue;
             }
@@ -133,15 +135,15 @@ std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const Army
             continue;
         }
         if (eta)
-            result.push_back({actor, cmd::OrderMove{best->id, site.province, 0}});
+            result.push_back({{actor, cmd::OrderMove{best->id, site.province, 0}}, win_pm});
         else
-            result.push_back({actor, cmd::OrderSiege{best->id, site.province, 1}});
+            result.push_back({{actor, cmd::OrderSiege{best->id, site.province, 1}}, {}});
         reserved.push_back(best->id);
     }
     if (urgent) {
         if (need_help && facts.muster && facts.muster->owner_kind == facts.owner.kind &&
             facts.muster->dynasty == actor)
-            result.push_back({actor, *facts.muster});
+            result.push_back({{actor, *facts.muster}, {}});
         return result;
     }
     bool deployed = false;
@@ -149,16 +151,25 @@ std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const Army
         if (!dispatchable(facts, unit.row))
             continue;
         if (!deployed && facts.answer_call && unit.can_deploy) {
-            result.push_back({actor, cmd::AssignToFront{unit.row.id, kNorthFront}});
+            result.push_back({{actor, cmd::AssignToFront{unit.row.id, kNorthFront}}, {}});
             deployed = true;
         } else if (unit.row.tag == ArmyTag::Levy && unit.can_disband) {
-            result.push_back({actor, cmd::DisbandArmy{unit.row.id, cmd::ArmyDisbandReason::Owner}});
+            result.push_back({{actor, cmd::DisbandArmy{unit.row.id, cmd::ArmyDisbandReason::Owner}}, {}});
         }
     }
     if (!deployed && facts.answer_call && facts.owner.kind == OwnerKind::Crown && facts.muster &&
         facts.muster->owner_kind == OwnerKind::Crown && facts.muster->tag == ArmyTag::Regular &&
         !facts.muster->dynasty.valid())
         result.push_back({actor, *facts.muster});
+    return result;
+}
+
+std::vector<Command> propose_army_commands(const ArmySnapshot& facts, const ArmyRules& rules) {
+    auto proposals = propose_army_orders(facts, rules);
+    std::vector<Command> result;
+    result.reserve(proposals.size());
+    for (auto& proposal : proposals)
+        result.push_back(std::move(proposal.command));
     return result;
 }
 }  // namespace pat::sim::army

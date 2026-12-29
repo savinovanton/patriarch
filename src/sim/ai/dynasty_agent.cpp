@@ -30,6 +30,20 @@ bool PassContext::cooling_down(GoalKind goal, std::uint64_t object) const {
            });
 }
 
+void defer_study(const PassContext& context, PlanFrame& frame, PlannerId planner, GoalKind goal) {
+    // The survey has not selected a goal yet. Hold the two earlier domains' object keys, never
+    // prices or pointers. Their planners check these objects again in the next snapshot.
+    const auto& family = context.shortlist[static_cast<std::size_t>(PlannerId::Dynasty) - 1];
+    const auto& court = context.shortlist[static_cast<std::size_t>(PlannerId::Court) - 1];
+    frame.planner = planner;
+    frame.goals[0] = static_cast<std::uint8_t>(goal);
+    frame.step = kSurveyStep;
+    frame.best_key = family ? family->object : 0;
+    frame.best_tag = family ? family->tag : 0;
+    frame.best_score = 0;
+    frame.cursor = court ? court->object : 0;
+}
+
 void finish_survey(PlanFrame& frame) {
     // The survey has not spent any attention or chosen the final goal order.
     frame.planner = PlannerId::None;

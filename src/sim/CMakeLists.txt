@@ -7,12 +7,14 @@ set(sim_sources
     ai/schedule.cpp
     ai/event_chooser.cpp
     ai/dynasty_agent.cpp
+    ai/army_view.cpp
     ai/court_view.cpp
     ai/economy_view.cpp
     ai/estate_administration.cpp
     ai/estate_policy.cpp
     ai/political_view.cpp
     ai/family_view.cpp
+    ai/planners/army.cpp
     ai/planners/court.cpp
     ai/planners/economy.cpp
     ai/planners/political.cpp

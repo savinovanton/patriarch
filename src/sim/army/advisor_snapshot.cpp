@@ -103,12 +103,13 @@ void visible_sites(ArmySnapshot& facts, const World& world, const Routes& routes
     std::ranges::stable_sort(facts.threats, {}, &Threat::province);
 }
 
-bool requested(const World& world, const ArmyRules& rules, Owner owner) {
+bool requested(const World& world, const ArmyRules& rules, ArmySnapshot& facts) {
+    const auto owner = facts.owner;
     const auto* front = world.find_front(kNorthFront);
     if (!front || front->state != FrontState::War || front->call_since == kNoDate)
         return false;
-    return world.crisis_suspicion_x100(owner.dynasty) >= rules.ai_front_suspicion * 100 ||
-           world.court_favor_x100(owner.dynasty) < rules.ai_front_favor * 100;
+    facts.protect_house = world.crisis_suspicion_x100(owner.dynasty) >= rules.ai_front_suspicion * 100;
+    return facts.protect_house || world.court_favor_x100(owner.dynasty) < rules.ai_front_favor * 100;
 }
 
 // The first crown contingent answers the call as before. A second is justified only
@@ -249,7 +250,7 @@ ArmySnapshot army_snapshot(const World& world,
     const auto queued = commitments(world, owner, pending);
     visible_sites(facts, world, *content.army_routes, queued);
     facts.answer_call = owner.kind == OwnerKind::Crown ? crown_needs_contingent(world, rules, pending)
-                                                       : requested(world, rules, owner) && !queued.deployed;
+                                                       : requested(world, rules, facts) && !queued.deployed;
     available_units(facts, world, rules, queued);
     available_routes(facts, world, rules, *content.army_routes);
     if (!queued.mustering)

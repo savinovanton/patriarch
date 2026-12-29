@@ -43,6 +43,7 @@ struct ArmySnapshot {
     std::vector<Approach> approaches;
     std::optional<cmd::RaiseArmy> muster;
     bool answer_call = false;
+    bool protect_house = false;
 };
 
 /// The only world-facing part of the advisor. Its inputs also cover orders already queued today.
@@ -68,6 +69,12 @@ private:
 
 /// Shared by the background crown/house system and the E17 planner. No mutations or orders
 /// for anyone else's troops. A house may apply further goal and action-budget constraints.
+struct ArmyProposal {
+    Command command;
+    /// Present only on a march against field forces. Computed for the first actual defender.
+    std::optional<std::uint16_t> win_pm{};
+};
+[[nodiscard]] std::vector<ArmyProposal> propose_army_orders(const ArmySnapshot&, const ArmyRules&);
 [[nodiscard]] std::vector<Command> propose_army_commands(const ArmySnapshot&, const ArmyRules&);
 
 /// Explicitly installed in scenarios with military play. No effect on the existing alpha.

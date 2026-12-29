@@ -6,6 +6,7 @@
 #include "pat/content/load_errors.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/data/content_source.hpp"
+#include "pat/sim/ai/army_planner.hpp"
 #include "pat/sim/ai/court_planner.hpp"
 #include "pat/sim/ai/dynasty_planner.hpp"
 #include "pat/sim/ai/economy_planner.hpp"
@@ -88,6 +89,9 @@ Domain classify(CommandType tag) {
             return Domain::Economy;
         case RaiseArmy:
         case OrderMove:
+        case OrderSiege:
+        case AssignToFront:
+        case RecallFromFront:
         case DisbandArmy:
         case MergeArmies:
         case SplitArmy:
@@ -165,7 +169,8 @@ bool start_ai(Simulation& game,
     if (!planners.add(std::make_unique<runtime::DynastyPlanner>()) ||
         !planners.add(std::make_unique<runtime::CourtPlanner>()) ||
         !planners.add(std::make_unique<runtime::PoliticalPlanner>()) ||
-        !planners.add(std::make_unique<runtime::EconomyPlanner>()))
+        !planners.add(std::make_unique<runtime::EconomyPlanner>()) ||
+        (game.world().army_enabled() && !planners.add(std::make_unique<runtime::ArmyPlanner>())))
         return false;
     runtime::AgentRegistry agents;
     if (!agents.add(std::make_unique<runtime::DynastyAgent>(std::move(planners))))
