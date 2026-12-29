@@ -3,8 +3,18 @@
 #include "pat/sim/army/tables.hpp"
 
 #include <cstddef>
+#include <span>
+#include <vector>
+
+namespace pat::sim {
+struct Command;
+class World;
+}  // namespace pat::sim
 
 namespace pat::sim::army::battle {
+
+/// The resulting rows of all battle participants, sorted by army id.
+[[nodiscard]] std::vector<Army> changes(const World&, const ArmyRules&, std::span<const Command>);
 
 /// Project a recorded side once. None marks dispersal, OnEdge a retreat whose ETA is fixed on apply.
 /// Used while pairing units, allocating the day's supply and finally committing ResolveBattle.

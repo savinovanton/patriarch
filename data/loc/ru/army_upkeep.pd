@@ -1,0 +1,9 @@
+format_version = 1
+
+army.upkeep.total = "Содержание армии (коп.)"
+army.upkeep.infantry = "Содержание пехоты"
+army.upkeep.cavalry = "Содержание конницы"
+army.upkeep.artillery = "Содержание артиллерии"
+army.upkeep.irregular = "Содержание нерегулярных войск"
+army.upkeep.quality = "Поправка на качество войск"
+army.upkeep.fortresses = "Содержание крепостей"

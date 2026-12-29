@@ -4,6 +4,7 @@
 #include "pat/sim/army/battle_terms.hpp"
 #include "pat/sim/army/march_time.hpp"
 #include "pat/sim/army/supply_terms.hpp"
+#include "pat/sim/army/upkeep_terms.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -225,6 +226,14 @@ constexpr std::array kTermKeys{
     TermKey{army::march_term::kSeason, "army.march.season"},
     TermKey{army::march_term::kRoad, "army.march.road"},
     TermKey{army::march_term::kRounding, "army.march.rounding"},
+
+    TermKey{army::upkeep_term::kTotal, "army.upkeep.total"},
+    TermKey{army::upkeep_term::kInfantry, "army.upkeep.infantry"},
+    TermKey{army::upkeep_term::kCavalry, "army.upkeep.cavalry"},
+    TermKey{army::upkeep_term::kArtillery, "army.upkeep.artillery"},
+    TermKey{army::upkeep_term::kIrregular, "army.upkeep.irregular"},
+    TermKey{army::upkeep_term::kQuality, "army.upkeep.quality"},
+    TermKey{army::upkeep_term::kFortresses, "army.upkeep.fortresses"},
 
     TermKey{ai::term::kUtility, "ai.term.code_19000"},
     TermKey{ai::term::kBase, "ai.term.code_19001"},

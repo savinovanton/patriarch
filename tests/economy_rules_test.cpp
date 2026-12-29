@@ -607,6 +607,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key.starts_with("army.supply."));
         } else if (code >= 18200 && code <= 18206) {
             CHECK(key.starts_with("army.march."));
+        } else if (code >= 18400 && code <= 18406) {
+            CHECK(key.starts_with("army.upkeep."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
                    (code >= 19500 && code <= 19502)) {
             CHECK(key == "ai.term.code_" + std::to_string(code));
@@ -681,6 +683,15 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(18206) == "army.march.rounding");
     CHECK(term_key(18199).empty());
     CHECK(term_key(18207).empty());
+    CHECK(term_key(18399).empty());
+    CHECK(term_key(18400) == "army.upkeep.total");
+    CHECK(term_key(18401) == "army.upkeep.infantry");
+    CHECK(term_key(18402) == "army.upkeep.cavalry");
+    CHECK(term_key(18403) == "army.upkeep.artillery");
+    CHECK(term_key(18404) == "army.upkeep.irregular");
+    CHECK(term_key(18405) == "army.upkeep.quality");
+    CHECK(term_key(18406) == "army.upkeep.fortresses");
+    CHECK(term_key(18407).empty());
     CHECK(term_key(0).empty());
     CHECK(term_key(1000).empty());
     CHECK(term_key(65535).empty());
@@ -714,6 +725,33 @@ TEST_CASE("army battle breakdown: every registered term has one RU and EN label"
     }
 }
 
+TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
+    for (const char* path :
+         {"/data/loc/ru/army_upkeep.pd", "/apps/spike/teaser-data/loc/en/army_upkeep.pd"}) {
+        const auto text = read_text(std::string(PATRIARCH_SOURCE_DIR) + path);
+        CAPTURE(path);
+        REQUIRE_FALSE(text.empty());
+        std::size_t registered = 0;
+        for (std::size_t i = 0; i < term_code_count(); ++i) {
+            const auto code = term_code_at(i);
+            if (code < 18400 || code > 18406) {
+                continue;
+            }
+            ++registered;
+            const std::string key(term_key(code));
+            CAPTURE(key);
+            const auto marker = "\n" + key + " = \"";
+            const auto start = text.find(marker);
+            REQUIRE(start != std::string::npos);
+            const auto label = start + marker.size();
+            const auto end = text.find('"', label);
+            REQUIRE(end != std::string::npos);
+            CHECK(end > label);
+            CHECK(text.find(marker, label) == std::string::npos);
+        }
+        CHECK(registered == 7);
+    }
+}
 // ---- rules -------------------------------------------------------------------------------------
 
 TEST_CASE("economy rules: the defaults are valid and stable") {

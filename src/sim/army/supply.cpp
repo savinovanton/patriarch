@@ -7,7 +7,6 @@
 #include <memory>
 #include <span>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "battle_internal.hpp"
@@ -17,33 +16,6 @@ namespace pat::sim::army {
 namespace {
 using Position = std::pair<ProvinceId, ArmyId>;
 using Group = economy::Group;
-
-// Supply is queued after all battles but applied at the same boundary. Only participants
-// need a projected row. Marching and dispersed units no longer draw from the province.
-std::vector<Army>
-battle_changes(const World& world, const ArmyRules& rules, std::span<const Command> orders) {
-    std::vector<Army> changed;
-    if (world.army_index().contested.empty())
-        return changed;
-    for (const auto& order : orders) {
-        const auto* receipt = std::get_if<cmd::ResolveBattle>(&order.payload);
-        if (!receipt || !receipt->report)
-            continue;
-        const auto& report = *receipt->report;
-        for (std::size_t i = 0; i < report.sides.size(); ++i) {
-            const auto id = report.sides[i].army;
-            auto at = std::ranges::lower_bound(changed, id, {}, &Army::id);
-            if (at == changed.end() || at->id != id) {
-                const auto* current = world.find_army(id);
-                if (!current)
-                    continue;
-                at = changed.insert(at, *current);
-            }
-            *at = battle::aftermath(rules, *at, report, i);
-        }
-    }
-    return changed;
-}
 
 const Army& provisioned_row(const World& world, ArmyId id, std::span<const Army> changed) {
     if (!changed.empty()) {
@@ -132,7 +104,7 @@ public:
 
 std::size_t
 queue_supply(const World& world, const ArmyRules& rules, const Routes& routes, std::vector<Command>& orders) {
-    const auto changed = battle_changes(world, rules, orders);
+    const auto changed = battle::changes(world, rules, orders);
     std::size_t visited = 0;
     std::span<const Position> remaining = world.army_index().by_province;
     while (!remaining.empty()) {

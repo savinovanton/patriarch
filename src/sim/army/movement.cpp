@@ -161,9 +161,9 @@ Arrival land(const World& world,
     unit.supply_x100 = step.supply_x100;
     auto& queue = result.queue;
     queue.army = unit.id;
-    if (!routes.passage_allowed(world, army, army.to))
+    unit.province = movement::arrival_province(world, routes, army);
+    if (unit.province != army.to)
         return result;
-    unit.province = army.to;
     const auto* old = world.find_army_orders(army.id);
     if (!old || old->items[0].kind != OrderKind::Move ||
         (unit.flags & (kArmyTraining | kArmyResting | kArmyUnreliable)))
@@ -250,6 +250,10 @@ std::optional<Date> movement::edge_arrival(
     if (days > kSaneDateLimit - today.days())
         return std::nullopt;
     return today + days;
+}
+
+ProvinceId movement::arrival_province(const World& world, const Routes& routes, const Army& army) {
+    return routes.passage_allowed(world, army, army.to) ? army.to : army.province;
 }
 
 std::vector<Command> movement::arrival_departures(const World& world,

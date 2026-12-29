@@ -7,12 +7,40 @@
 
 #include <algorithm>
 #include <limits>
+#include <variant>
 
 #include "../sorted_rows.hpp"
 #include "battle_internal.hpp"
 #include "movement.hpp"
 
 namespace pat::sim::army {
+
+// Daily supply and monthly desertion apply after the battle receipts on the same boundary.
+// Project only units that have fought, keeping the sequence of multi-army engagements.
+std::vector<Army>
+battle::changes(const World& world, const ArmyRules& rules, std::span<const Command> orders) {
+    std::vector<Army> changed;
+    if (world.army_index().contested.empty())
+        return changed;
+    for (const auto& order : orders) {
+        const auto* receipt = std::get_if<cmd::ResolveBattle>(&order.payload);
+        if (!receipt || !receipt->report)
+            continue;
+        const auto& report = *receipt->report;
+        for (std::size_t i = 0; i < report.sides.size(); ++i) {
+            const auto id = report.sides[i].army;
+            auto at = std::ranges::lower_bound(changed, id, {}, &Army::id);
+            if (at == changed.end() || at->id != id) {
+                const auto* current = world.find_army(id);
+                if (!current)
+                    continue;
+                at = changed.insert(at, *current);
+            }
+            *at = battle::aftermath(rules, *at, report, i);
+        }
+    }
+    return changed;
+}
 
 Army battle::aftermath(const ArmyRules& rules, Army unit, const BattleReport& report, std::size_t i) {
     const auto& side = report.sides[i];

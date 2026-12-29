@@ -37,7 +37,15 @@ set(sim_sources
     include/pat/sim/army/supply.hpp
     include/pat/sim/army/supply_terms.hpp
     army/losses.cpp
+    army/attrition_internal.hpp
     army/attrition.cpp
+    include/pat/sim/army/upkeep_cost.hpp
+    include/pat/sim/army/upkeep_terms.hpp
+    army/upkeep_cost.cpp
+    include/pat/sim/army/upkeep.hpp
+    army/upkeep.cpp
+    army/upkeep_internal.hpp
+    army/payroll_rows.cpp
     army/supply_math.cpp
     army/supply.cpp
     include/pat/sim/army/battle.hpp

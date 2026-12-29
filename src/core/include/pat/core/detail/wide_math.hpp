@@ -90,6 +90,10 @@ struct U128 {
         overflow = true;
         return 0;
     }
+    // Most fixed-point and payroll products still fit in a single word.
+    if (n.hi == 0) {
+        return n.lo / d;
+    }
     std::uint64_t remainder = n.hi;
     std::uint64_t quotient = 0;
     for (int i = 63; i >= 0; --i) {
