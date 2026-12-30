@@ -1027,6 +1027,17 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::MergeArmies& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SplitArmy& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AssignCommander& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::OrderSiege& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AdvanceSiege& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SpawnInsurgents& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetFortress& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AssignToFront& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::RecallFromFront& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetFrontState& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::OrderMove& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::StepArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::ResolveBattle& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::ApplyArmyAttrition& /*c*/) { return false; }
     bool apply(DynastyId actor, const cmd::ConscriptRecruits& c) {
         if (!economy_ || !known(c.province)) {
             return false;

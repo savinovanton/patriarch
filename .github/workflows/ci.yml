@@ -134,9 +134,15 @@ jobs:
             preset: relwithdebinfo
             tree: win-msvc
             timeout_minutes: 120
-          - check: relwithdebinfo (logic)
+          - check: relwithdebinfo (logic 1/2)
             preset: logic-relwithdebinfo
             tree: win-msvc-logic
+            logic_shard: 1
+            timeout_minutes: 120
+          - check: relwithdebinfo (logic 2/2)
+            preset: logic-relwithdebinfo
+            tree: win-msvc-logic
+            logic_shard: 2
             timeout_minutes: 120
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
@@ -154,6 +160,7 @@ jobs:
           args: >-
             --preset ${{ matrix.tree }}
             ${{ matrix.tree == 'win-msvc' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
+            ${{ matrix.logic_shard && format('-DPATRIARCH_CI_LOGIC_SHARD={0}', matrix.logic_shard) || '' }}
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
@@ -183,15 +190,18 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs-msvc-${{ matrix.preset }}
+          name: test-logs-msvc-${{ matrix.preset }}${{ matrix.logic_shard && format('-{0}', matrix.logic_shard) || '' }}
           path: out/${{ matrix.tree }}/Testing
           retention-days: 7
           if-no-files-found: ignore
 
-  # The protected branch requires the pre-split context. Propagate the matrix
-  # result so neither a failed shard nor a skipped build can approve a merge.
+  # Keep both pre-split required names. Reject failed, cancelled or skipped builds.
   windows-msvc-required:
-    name: MSVC debug
+    name: MSVC ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [debug, 'relwithdebinfo (logic)']
     needs: windows-msvc
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
@@ -222,7 +232,7 @@ jobs:
       matrix:
         include:
           - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 95 }
-          - { compiler: gcc, build_type: Debug, timeout_minutes: 75 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 95 }
           - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 55 }
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
@@ -330,6 +340,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
+      - name: Free Android SDK space on the hosted Tracy runner
+        if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          if [[ -d "$sdk" && "$(realpath -- "$sdk")" == "$sdk" ]]; then
+            sudo rm -rf --one-file-system -- "$sdk"
+          fi
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
         with:
@@ -454,12 +472,12 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # Partition at build time as well as test time. Both jobs use MSVC Debug with
-  # AddressSanitizer. Keep the existing check names for branch protection.
+  # Partition at build time as well as test time. The two ASan logic shards
+  # share the source partition used by the optimized MSVC jobs.
   windows-asan:
     needs: assets
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
+    name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/4)
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
     timeout-minutes: 95
     strategy:
@@ -467,13 +485,33 @@ jobs:
       matrix:
         include:
           - shard: 1
+            compiler_processes: 1
             tree: win-msvc-logic
             preset: win-msvc-logic-debug
-            option: -DPATRIARCH_SANITIZE_ADDRESS=ON
+            option: -DPATRIARCH_SANITIZE_ADDRESS=ON -DPATRIARCH_CI_LOGIC_SHARD=1
+            target: ''
+            test_filter: ''
           - shard: 2
+            compiler_processes: 1
+            tree: win-msvc-logic
+            preset: win-msvc-logic-debug
+            option: -DPATRIARCH_SANITIZE_ADDRESS=ON -DPATRIARCH_CI_LOGIC_SHARD=2
+            target: ''
+            test_filter: ''
+          - shard: 3
+            compiler_processes: 2
             tree: win-msvc-asan
             preset: win-msvc-asan-debug
             option: -DPATRIARCH_CI_SEPARATE_LOGIC=ON
+            target: --target patriarch_ui_tests
+            test_filter: "-L '^ui$'"
+          - shard: 4
+            compiler_processes: 2
+            tree: win-msvc-asan
+            preset: win-msvc-asan-debug
+            option: -DPATRIARCH_CI_SEPARATE_LOGIC=ON -DPATRIARCH_CI_SEPARATE_UI=ON
+            target: ''
+            test_filter: ''
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
@@ -492,11 +530,13 @@ jobs:
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
-        # Bound concurrent ASan compiler memory in both partitions.
-        run: cmake --build --preset ${{ matrix.preset }} -- /m:1 /p:CL_MPCount=2
+        # Keep a single compiler per logic shard and two for the other suites.
+        run: cmake --build --preset ${{ matrix.preset }} ${{ matrix.target }} -- /m:1 /p:CL_MPCount=${{ matrix.compiler_processes }}
       - name: Test
         if: needs.assets.outputs.docs != 'true'
-        run: ctest --preset ${{ matrix.preset }} --no-tests=error
+        env:
+          PATRIARCH_ASAN_SERIAL_START: '1'
+        run: ctest --preset ${{ matrix.preset }} ${{ matrix.test_filter }} --no-tests=error
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7

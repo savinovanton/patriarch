@@ -5,8 +5,12 @@
 
 namespace pat::spike {
 
-DecisionReview::DecisionReview(Latest latest, Checkpoint checkpoint, SubmitReviewedDecision submit,
-                               Preview preview, Paint paint, Finish finish)
+DecisionReview::DecisionReview(Latest latest,
+                               Checkpoint checkpoint,
+                               SubmitReviewedDecision submit,
+                               Preview preview,
+                               Paint paint,
+                               Finish finish)
     : latest_(std::move(latest)), checkpoint_(std::move(checkpoint)), submit_(std::move(submit)),
       preview_(std::move(preview)), paint_(std::move(paint)), finish_(std::move(finish)) {}
 
@@ -97,6 +101,14 @@ void DecisionReview::frame_presented() {
         seen_ = true;
         paint_();
     }
+}
+
+bool DecisionReview::confirm_selection(sim::Command choice) {
+    if (!before_orders_ || !paused_ || !seen_ || busy() || command_)
+        return false;
+    command_ = std::move(choice);
+    confirm();
+    return true;
 }
 
 void DecisionReview::confirm() {

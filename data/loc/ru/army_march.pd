@@ -1,0 +1,9 @@
+format_version = 1
+
+army.march.total = "Дней на переход"
+army.march.length = "Длина пути: время при скорости 1 км в день"
+army.march.speed = "Скорость ограничивающего рода войск"
+army.march.terrain = "Местность назначения"
+army.march.season = "Сезон при отправлении"
+army.march.road = "Дорога"
+army.march.rounding = "Округление до полных дней (не менее одного)"

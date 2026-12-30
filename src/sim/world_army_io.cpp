@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "army/battle_io.hpp"
 #include "sorted_rows.hpp"
 #include "state_sections.hpp"
 
@@ -42,6 +43,8 @@
 //                    u8 owner_kind, u32 owner, u32 commander, u8 fate, 4 x u32 comp_before,
 //                    4 x u32 losses, i64 base_power, 4 x i32 counter, 7 x i32 mult, i64 power,
 //                    i32 morale_before, i32 morale_after}, 114 B
+//  102 v2 appends commander wounds: u32 rows | {u32 commander, i32 until}, 8 B per row.
+//         Empty wounds retain the v1 body and hash; section 103 remains reserved.
 
 namespace pat::sim {
 namespace {
@@ -67,6 +70,7 @@ constexpr std::size_t kContributionRowBytes = 1 + 4 + 4 + 4 + 4 + 1;
 constexpr std::size_t kSideBytes = 4 + 1 + 4 + 4 + 1 + 2 * 4 * army::kBranchCount + 8 +
                                    4 * army::kBranchCount + 4 * army::kBattleMultCount + 8 + 2 * 4;
 constexpr std::size_t kReportRowBytes = 4 + 4 + 4 + 1 + 1 + 2 + 2 + 2 + 4 + 4 + 2 * kSideBytes;
+constexpr std::size_t kWoundRowBytes = 4 + 4;
 
 // The widths of the layout of army-model.md section 14.1 (a change is a new schema).
 static_assert(kMetaBytes == 37 && kArmyRowBytes == 76 && kFortressRowBytes == 26 && kSiegeRowBytes == 37 &&
@@ -230,6 +234,12 @@ void write_row(Sink& out, const army::BattleReport& row) {
     }
 }
 
+template <class Sink>
+void write_row(Sink& out, const army::CommanderWound& row) {
+    out.u32(row.commander.value());
+    write_date(out, row.until);
+}
+
 template <class Sink, class Rows>
 void write_rows(Sink& out, const Rows& rows) {
     out.u32(static_cast<std::uint32_t>(rows.size()));
@@ -239,7 +249,7 @@ void write_rows(Sink& out, const Rows& rows) {
 }
 
 template <class Sink>
-void write_body(Sink& out, std::uint16_t id, const army::State& state) {
+void write_body(Sink& out, std::uint16_t id, const army::State& state, bool include_wounds = true) {
     switch (id) {
         case detail::kSectionArmyMeta:
             write_meta(out, state.meta);
@@ -262,6 +272,8 @@ void write_body(Sink& out, std::uint16_t id, const army::State& state) {
             break;
         case detail::kSectionBattleLog:
             write_rows(out, state.battle_log);
+            if (include_wounds && !state.wounds.empty())
+                write_rows(out, state.wounds);
             break;
         default:
             break;
@@ -429,6 +441,12 @@ bool read_row(core::ByteReader& in, army::BattleReport& row) {
     return in.ok() && known && row.seq != 0;
 }
 
+bool read_row(core::ByteReader& in, army::CommanderWound& row) {
+    row.commander = CharacterId(in.u32());
+    row.until = read_date(in);
+    return in.ok() && row.commander.valid();
+}
+
 template <class Rows, class Projection>
 bool read_rows(
     core::ByteReader& in, Rows& rows, std::size_t limit, std::size_t row_bytes, Projection projection) {
@@ -439,6 +457,14 @@ bool read_rows(
 }
 
 }  // namespace
+
+void detail::write_battle_report(core::ByteWriter& out, const army::BattleReport& report) {
+    write_row(out, report);
+}
+
+bool detail::read_battle_report(core::ByteReader& in, army::BattleReport& report) {
+    return read_row(in, report);
+}
 
 bool World::army_section_present(std::uint16_t id) const {
     const army::State& a = army_;
@@ -456,7 +482,7 @@ bool World::army_section_present(std::uint16_t id) const {
         case detail::kSectionFronts:
             return !a.fronts.empty() || !a.contributions.empty();
         case detail::kSectionBattleLog:
-            return !a.battle_log.empty();
+            return !a.battle_log.empty() || !a.wounds.empty();
         default:
             return false;
     }
@@ -465,14 +491,15 @@ bool World::army_section_present(std::uint16_t id) const {
 void World::army_write_sections(std::vector<StateSection>& sections) const {
     for (std::uint16_t id = kFirstSection; id <= kLastSection; ++id) {
         if (army_section_present(id)) {
-            StateSection section{id, 1, {}};
+            const std::uint16_t version = id == detail::kSectionBattleLog && !army_.wounds.empty() ? 2 : 1;
+            StateSection section{id, version, {}};
             write_body(section.body, id, army_);
             sections.push_back(std::move(section));
         }
     }
 }
 
-const char* World::army_read_section(std::uint16_t id, core::ByteReader& in) {
+const char* World::army_read_section(std::uint16_t id, core::ByteReader& in, std::uint16_t version) {
     army::State& a = army_;
     switch (id) {
         case detail::kSectionArmyMeta: {
@@ -536,6 +563,20 @@ const char* World::army_read_section(std::uint16_t id, core::ByteReader& in) {
                 return "invalid battle_log section";
             }
             a.battle_log = std::move(rows);
+            if (version == 2) {
+                std::vector<army::CommanderWound> wounds;
+                if (!read_rows(in,
+                               wounds,
+                               characters_.ids.capacity(),
+                               kWoundRowBytes,
+                               &army::CommanderWound::commander)) {
+                    return "invalid commander wounds in battle_log section";
+                }
+                a.wounds = std::move(wounds);
+            } else {
+                for (const auto& report : a.battle_log)
+                    record_commander_wounds(report);
+            }
             break;
         }
         default:
@@ -553,7 +594,9 @@ std::array<std::uint64_t, 7> World::army_hash_parts() const {
             continue;
         }
         core::HashStream hash;
-        write_body(hash, id, army_);
+        // Reports already hash recoverable wounds. Hash explicit deadlines when the
+        // bounded log no longer contains enough information to reconstruct them.
+        write_body(hash, id, army_, id == detail::kSectionBattleLog && wounds_require_hash());
         parts[id - kFirstSection] = detail::nonzero(hash.value());
     }
     return parts;

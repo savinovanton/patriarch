@@ -82,6 +82,12 @@ std::uint16_t attention_cost(const CommandCostsRules& costs, CommandType type) n
             return static_cast<std::uint16_t>(costs.assign_province_administrator);
         case CommandType::RaiseArmy:
             return static_cast<std::uint16_t>(costs.raise_army);
+        case CommandType::OrderMove:
+            return static_cast<std::uint16_t>(costs.order_move);
+        case CommandType::OrderSiege:
+            return static_cast<std::uint16_t>(costs.order_siege);
+        case CommandType::AssignToFront:
+            return static_cast<std::uint16_t>(costs.assign_to_front);
         case CommandType::SetFaithStance:
             return static_cast<std::uint16_t>(costs.set_faith_stance);
         case CommandType::DonateToChurch:

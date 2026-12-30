@@ -1,0 +1,74 @@
+<rml>
+<head>
+    <title>army dispatch</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="army_review.rcss"/>
+    <link type="text/rcss" href="army_dispatch.rcss"/>
+</head>
+<body id="army_dispatch" data-model="army_dispatch" data-event-keydown="key()">
+<div id="canvas" data-class-confirming="confirmation" data-class-bulletin="page == 'bulletin'">
+    <div id="sheet"></div>
+    <div id="edge"></div>
+    <div id="heading">{{ heading }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+    <div id="metric" data-attr-data-tip="metric_tip" tabindex="0">
+        <div id="metric-title">{{ metric_title }}</div>
+        <div id="metric-value">{{ metric }}</div>
+    </div>
+    <div id="divider"></div>
+    <div id="left-panel" class="dispatch-panel">
+        <div class="dispatch-panel-title" id="left-title">{{ left_title }}</div>
+        <div class="dispatch-panel-rule"></div>
+        <div class="dispatch-rows" id="left-rows">
+            <div class="dispatch-row" data-for="row, i : left_rows" data-attr-id="'left-row-' + i"
+                 data-attr-data-tip="row.tip" tabindex="0">
+                <div class="dispatch-label">{{ row.label }}</div>
+                <div class="dispatch-value" data-if="row.value != ''">{{ row.value }}</div>
+                <div class="dispatch-note" data-if="row.note != ''">{{ row.note }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="middle-panel" class="dispatch-panel">
+        <div class="dispatch-panel-title" id="middle-title">{{ middle_title }}</div>
+        <div class="dispatch-panel-rule"></div>
+        <div class="dispatch-rows" id="middle-rows">
+            <div class="dispatch-row" data-for="row, i : middle_rows" data-attr-id="'middle-row-' + i"
+                 data-attr-data-tip="row.tip" tabindex="0">
+                <div class="dispatch-label">{{ row.label }}</div>
+                <div class="dispatch-value" data-if="row.value != ''">{{ row.value }}</div>
+                <div class="dispatch-note" data-if="row.note != ''">{{ row.note }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="right-panel" class="dispatch-panel" data-if="!confirmation">
+        <div class="dispatch-panel-title" id="right-title">{{ right_title }}</div>
+        <div class="dispatch-panel-rule"></div>
+        <div class="dispatch-rows" id="right-rows">
+            <div class="dispatch-row" data-for="row, i : right_rows" data-attr-id="'right-row-' + i"
+                 data-attr-data-tip="row.tip" tabindex="0">
+                <div class="dispatch-label">{{ row.label }}</div>
+                <div class="dispatch-value" data-if="row.value != ''">{{ row.value }}</div>
+                <div class="dispatch-note" data-if="row.note != ''">{{ row.note }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="notice">{{ notice }}</div>
+    <div id="warning" data-if="warning != ''">{{ warning }}</div>
+    <div id="footer-rule"></div>
+    <button id="confirm" class="btn btn-primary" data-if="page == 'siege' || page == 'front' || follow"
+            data-class-is-disabled="!actionable" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+    <button id="back" class="btn" data-event-click="act('back')"><span>{{ back }}</span></button>
+    <button id="close" class="btn dispatch-close" data-attr-title="close" data-event-click="act('close')"><span>×</span></button>
+
+    <div id="inspector">
+        <div id="inspector-caption">{{ inspector_title }}</div>
+        <div id="inspector-value">{{ inspector_value }}</div>
+        <div id="inspector-note">{{ inspector_note }}</div>
+        <div id="inspector-rule"></div>
+        <div id="inspector-body">{{ inspector_body }}</div>
+    </div>
+</div>
+</body>
+</rml>

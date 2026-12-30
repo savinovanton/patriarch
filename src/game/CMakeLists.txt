@@ -1,10 +1,17 @@
-add_library(patriarch_game STATIC
+set(game_sources
     include/pat/game/action_view.hpp
     include/pat/game/autosave.hpp
     include/pat/game/start_game.hpp
     include/pat/game/menu_campaign.hpp
     include/pat/game/campaign_labels.hpp
     include/pat/game/campaign_menu.hpp
+    include/pat/game/army_context.hpp
+    include/pat/game/army_map_view.hpp
+    include/pat/game/army_muster_view.hpp
+    include/pat/game/army_notices.hpp
+    include/pat/game/army_roster.hpp
+    include/pat/game/army_reports.hpp
+    include/pat/game/army_view.hpp
     include/pat/game/campaign_views.hpp
     include/pat/game/crisis_actions.hpp
     include/pat/game/crisis_plots.hpp
@@ -60,6 +67,18 @@ add_library(patriarch_game STATIC
     start_game.cpp
     menu_campaign.cpp
     campaign_menu.cpp
+    army_context.cpp
+    army_commander_view.cpp
+    army_map_view.cpp
+    army_muster_view.cpp
+    army_notices.cpp
+    army_roster.cpp
+    army_move_view.cpp
+    army_orders.cpp
+    army_orders.hpp
+    army_reports.cpp
+    army_siege_view.cpp
+    army_view.cpp
     campaign_views.cpp
     crisis_actions.cpp
     crisis_plots.cpp
@@ -114,13 +133,34 @@ add_library(patriarch_game STATIC
     treasury_view.cpp
     tooltip_view.cpp
     world_view.cpp)
+
+function(patriarch_configure_game_target target)
+    target_include_directories(${target} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    # The bridge from simulation snapshots to UI data reads immutable worlds.
+    target_link_libraries(${target} PUBLIC
+        patriarch::sim patriarch::ui patriarch::content patriarch::mapdata patriarch::core)
+    patriarch_set_target_options(${target})
+    set_target_properties(${target} PROPERTIES FOLDER "src")
+endfunction()
+
+if(MSVC)
+    # Debug with AddressSanitizer exceeds lib.exe's 32-bit COFF archive limit (LNK1248).
+    # Partition the existing source list so each translation unit is compiled exactly once.
+    set(game_domains ${game_sources})
+    list(FILTER game_domains INCLUDE REGEX "^(army|court|crisis|diplomacy|house|marriage|religion|treasury)_.*[.]cpp$")
+    list(REMOVE_ITEM game_sources ${game_domains})
+    add_library(patriarch_game_domains OBJECT ${game_domains})
+    patriarch_configure_game_target(patriarch_game_domains)
+endif()
+
+add_library(patriarch_game STATIC ${game_sources})
 add_library(patriarch::game ALIAS patriarch_game)
+patriarch_configure_game_target(patriarch_game)
 
-target_include_directories(patriarch_game PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-# The bridge from simulation snapshots to UI data: reads immutable worlds, never changes them.
-target_link_libraries(patriarch_game PUBLIC
-    patriarch::sim patriarch::ui patriarch::content patriarch::mapdata patriarch::core)
-
-patriarch_set_target_options(patriarch_game)
-set_target_properties(patriarch_game PROPERTIES FOLDER "src")
+if(MSVC)
+    # As in patriarch_sim, pass these objects directly to consumers at the final link step.
+    # Archiving them inside patriarch_game would recreate the oversized library.
+    add_dependencies(patriarch_game patriarch_game_domains)
+    target_link_libraries(patriarch_game INTERFACE "$<TARGET_OBJECTS:patriarch_game_domains>")
+endif()

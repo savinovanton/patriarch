@@ -1,0 +1,27 @@
+/* review_army.pd, boards “Список армий” and “Инспектор полка”. */
+.roster-panel { top: 322dp; width: 597dp; height: 413dp; background-color: $paper; border: 1dp $line; border-radius: 2dp; }
+#primary-panel { left: 164dp; }
+#secondary-panel { left: 775dp; }
+.group-title { left: 41dp; top: 15dp; width: 536dp; height: 45dp; font-family: $serif; font-size: $type_21; }
+.group-rule { left: 20dp; right: 20dp; top: 62dp; height: 1dp; background-color: $line; }
+.roster-row { display: block; left: 20dp; width: 555dp; height: 84dp; border: 1dp transparent; border-bottom-color: $line; background-color: $paper; color: $text; text-align: left; padding: 6dp 12dp 6dp 20dp; overflow: auto; }
+.slot-0 { top: 79dp; }
+.slot-1 { top: 167dp; }
+.slot-2 { top: 255dp; }
+.row-title, .row-value { position: relative; width: 100%; white-space: pre-wrap; pointer-events: none; }
+.row-title { font-size: $type_16; }
+.row-value { margin-top: 3dp; font-family: $serif; font-size: $type_18; color: $green; }
+.roster-row.linked { background-color: $paper2; border-left-color: $gold; }
+.roster-row.linked:hover, .kbd .roster-row:focus { border-color: $gold; }
+#empty { left: 41dp; top: 90dp; width: 510dp; height: 215dp; font-size: $type_18; white-space: pre-wrap; color: $muted; }
+button.pager { top: 354dp; width: 160dp; height: 42dp; justify-content: center; }
+#previous { left: 20dp; }
+#next { right: 20dp; }
+#pages { top: 363dp; left: 192dp; width: 211dp; height: 31dp; text-align: center; color: $muted; }
+button.roster-action { top: 788dp; width: 191dp; height: 42dp; font-size: $type_14; justify-content: center; }
+#action-0 { left: 164dp; }
+#action-1 { left: 367dp; }
+#action-2 { left: 570dp; }
+#action-3 { left: 773dp; }
+#action-4 { left: 976dp; }
+#action-5 { left: 1179dp; }

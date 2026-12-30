@@ -51,8 +51,14 @@ TEST_CASE("wide_math: division, shifts and square root") {
     using namespace pat::core::detail;
     bool overflow = false;
     CHECK(div_u128_by_u64(U128{0, 100}, 7, overflow) == 14);
+    CHECK(div_u128_by_u64(U128{0, UINT64_MAX}, 1, overflow) == UINT64_MAX);
+    CHECK(div_u128_by_u64(U128{0, UINT64_MAX}, 1000, overflow) == UINT64_MAX / 1000);
+    CHECK(div_u128_by_u64(U128{0, 0}, UINT64_MAX, overflow) == 0);
     CHECK_FALSE(overflow);
 
+    CHECK(div_u128_by_u64(U128{0, UINT64_MAX}, 0, overflow) == 0);
+    CHECK(overflow);
+    overflow = false;
     const U128 big = mul_u64(0xFFFFFFFFFFFFFFFFULL, 12345ULL);
     CHECK(div_u128_by_u64(big, 12345ULL, overflow) == 0xFFFFFFFFFFFFFFFFULL);
     CHECK_FALSE(overflow);

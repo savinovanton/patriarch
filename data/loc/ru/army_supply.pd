@@ -1,0 +1,17 @@
+format_version = 1
+
+army.supply.limit = "Предел снабжения (люди)"
+army.supply.peasants = "Крестьяне"
+army.supply.townsfolk = "Посадские"
+army.supply.cossacks = "Казаки"
+army.supply.terrain = "Местность"
+army.supply.season = "Сезон"
+army.supply.relation = "Отношение владельца"
+army.supply.buildings = "Здания"
+army.supply.need = "Потребность в снабжении"
+army.supply.cover = "Покрытие (‰)"
+army.supply.shortage = "Нехватка (‰)"
+army.supply.attrition = "Истощение в день (ppm)"
+army.supply.deficit = "Влияние нехватки"
+army.supply.winter = "Влияние зимы"
+army.supply.days = "Дней до истощения"

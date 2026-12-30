@@ -105,19 +105,6 @@ void opportunities_for_pass(PassContext& context, GoalFacts& facts) {
     confirm_wealth_opportunity(context, facts);
 }
 
-void defer_study(const PassContext& context, PlanFrame& frame) {
-    // The survey has not selected a goal yet. Hold the two earlier domains' object keys, never
-    // prices or pointers. Their planners check these objects again in the next snapshot.
-    const auto& family = context.shortlist[static_cast<std::size_t>(PlannerId::Dynasty) - 1];
-    const auto& court = context.shortlist[static_cast<std::size_t>(PlannerId::Court) - 1];
-    frame.planner = PlannerId::Economy;
-    frame.goals[0] = static_cast<std::uint8_t>(kWealth);
-    frame.step = kSurveyStep;
-    frame.best_key = family ? family->object : 0;
-    frame.best_tag = family ? family->tag : 0;
-    frame.best_score = 0;
-    frame.cursor = court ? court->object : 0;
-}
 }  // namespace
 
 std::span<const GoalKind> EconomyPlanner::goals() const {
@@ -130,7 +117,7 @@ StepResult EconomyPlanner::survey(PassContext& context, GoalFacts& facts, PlanFr
         return StepResult::Nothing;
     const auto cost = context.view.estate_work();
     if (!context.wu.try_spend(cost)) {
-        defer_study(context, frame);
+        defer_study(context, frame, id(), kWealth);
         return StepResult::NeedMoreBudget;
     }
     opportunities_for_pass(context, facts);
@@ -153,34 +140,14 @@ StepResult EconomyPlanner::step(PassContext& context, GoalKind goal, PlanFrame& 
     } else if (!cache_) {
         context.estates = context.view.estate_choices(context.view.goal_facts());
     }
-    if (frame.cursor && frame.best_key == frame.cursor) {
-        // Retire only our prior winner. A new estate may have become a better investment.
-        frame.best_key = 0;
-        frame.best_tag = 0;
-        frame.best_score = 0;
-        frame.cursor = 0;
-    }
-    const EstateChoice* chosen = nullptr;
-    std::optional<std::int32_t> chosen_net;
-    for (const auto& offer : *context.estates) {
-        if (offer.goal != goal || context.cooling_down(goal, offer.assessment.object))
-            continue;
-        const auto candidate = estate_assessment(offer, context.ratings[goal_index(goal)]);
-        rank_candidate(context.decision_rules(),
-                       context.goal_ap,
-                       context.ratings[goal_index(goal)].net,
-                       candidate,
-                       frame);
-        if (frame.best_key == candidate.object && frame.best_tag == candidate.tag) {
-            chosen = &offer;
-            chosen_net = candidate.goal_net;
-        }
-    }
+    const auto assess = [&](const EstateChoice& offer) {
+        return estate_assessment(offer, context.ratings[goal_index(goal)]);
+    };
+    const auto* chosen = rank_offers(context, goal, frame, *context.estates, assess);
     if (!chosen)
         return StepResult::Nothing;
-    frame.cursor = chosen->assessment.object;
     auto plan = quote(*chosen);
-    plan.assessment->goal_net = chosen_net;
+    plan.assessment = assess(*chosen);
     context.quotes.push_back(std::move(plan));
     return StepResult::Done;
 }

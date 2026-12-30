@@ -1,0 +1,55 @@
+/* review_army.pd: Regular muster, Levy, and Commander. Exact reference frame. */
+#sheet { left: 132dp; top: 161dp; width: 1272dp; height: 682dp; border: 1dp $line; border-radius: 2dp; }
+#edge { left: 132dp; top: 161dp; width: 1272dp; height: 3dp; }
+#heading { left: 203dp; top: 185dp; width: 880dp; height: 59dp; font-size: 37dp; }
+#subtitle { left: 203dp; top: 245dp; width: 880dp; height: 45dp; font-size: 16dp; }
+#indicator { left: 1107dp; top: 179dp; width: 265dp; height: 100dp; background-color: $paper2; border: 1dp $line; border-radius: 2dp; }
+#price-caption { left: 16dp; top: 10dp; width: 227dp; height: 34dp; color: $muted; font-size: 15dp; }
+#price { left: 16dp; top: 45dp; width: 237dp; height: 47dp; font-family: $serif; font-size: 25dp; }
+#divider { left: 164dp; top: 297dp; width: 1208dp; height: 1dp; }
+#parameters, #confirmation { top: 322dp; width: 597dp; background-color: $paper; border: 1dp $line; border-radius: 2dp; }
+#parameters { left: 164dp; height: 413dp; }
+.commander #parameters { height: 351dp; }
+#confirmation { left: 775dp; height: 351dp; }
+.group-title { left: 41dp; top: 15dp; width: 536dp; height: 45dp; font-family: $serif; font-size: 21dp; }
+.group-rule { left: 20dp; top: 62dp; width: 557dp; height: 1dp; background-color: $line; }
+#form-scroll { left: 184dp; top: 399dp; width: 577dp; height: 307dp; overflow-y: auto; overflow-x: hidden; }
+#form-content { left: 0; top: 0; width: 557dp; height: 628dp; }
+#form-content.levy { height: 345dp; }
+.regular-counts { left: 0; top: 0; width: 100%; height: 440dp; pointer-events: none; }
+.label { height: 22dp; font-size: 14dp; color: $muted; }
+#form-content .label { left: 0; width: 100%; }
+.field { position: absolute; box-sizing: border-box; left: 0; width: 100%; height: 42dp; background-color: $paper2; border: 1dp $line; border-radius: 2dp; color: $text; font-family: $sans; font-size: 17dp; font-weight: bold; }
+button.btn.field { height: 42dp; padding: 0 12dp; }
+input.count { height: 42dp; padding: 0 12dp; background-color: $paper2; font-size: 17dp; }
+input.count:focus { padding: 0 11dp; }
+.btn:disabled, .btn:disabled:hover { background-color: $paper2; border-color: $line; color: $muted; cursor: default; }
+.type-label { top: 0; } #type { top: 23dp; }
+.province-label { top: 75dp; } #province { top: 98dp; }
+.infantry-label { top: 150dp; } .infantry-field { top: 173dp; }
+.cavalry-label { top: 225dp; } .cavalry-field { top: 248dp; }
+.artillery-label { top: 300dp; } .artillery-field { top: 323dp; }
+.irregular-label { top: 375dp; } .irregular-field { top: 398dp; }
+.muster-person-label { top: 450dp; } #muster-person { top: 473dp; }
+#muster-candidate-detail { left: 0; top: 530dp; width: 100%; height: 90dp; font-size: 14dp; color: $muted; white-space: pre-wrap; }
+.levy .muster-person-label { top: 250dp; } .levy #muster-person { top: 273dp; }
+.levy #muster-candidate-detail { top: 325dp; }
+#levy-composition { left: 0; top: 155dp; width: 100%; height: 90dp; font-size: 17dp; white-space: pre-wrap; }
+.choice-name { left: 12dp; top: 8dp; right: 154dp; height: 28dp; overflow: hidden; white-space: nowrap; }
+button.btn.choice-prev, button.btn.choice-next { top: 0; width: 72dp; height: 40dp; font-size: 13dp; padding: 0; text-align: center; justify-content: center; }
+.choice-prev { right: 74dp; } .choice-next { right: 0; }
+#scroll-hint { left: 184dp; top: 711dp; width: 557dp; height: 18dp; font-size: 12dp; color: $muted; }
+#commander-form { left: 184dp; top: 399dp; width: 557dp; height: 310dp; }
+#current-caption { left: 0; top: 0; width: 100%; }
+#current { left: 0; top: 27dp; width: 100%; height: 48dp; font-family: $serif; font-size: 23dp; }
+#person-caption { left: 0; top: 90dp; width: 100%; } #person { top: 118dp; }
+#candidate-detail { left: 0; top: 177dp; width: 100%; height: 40dp; font-size: 15dp; color: $muted; white-space: pre-wrap; overflow-y: auto; }
+#detach { left: 0; top: 230dp; width: 340dp; height: 42dp; font-size: 14dp; }
+.preview-row { left: 816dp; width: 536dp; height: 84dp; font-size: 17dp; white-space: pre-wrap; overflow-y: auto; }
+#limits { top: 401dp; } #resources, #composition { top: 489dp; } #training, #assignment { top: 577dp; }
+#consequences { left: 795dp; top: 686dp; width: 557dp; height: 49dp; font-size: 14dp; color: $muted; white-space: pre-wrap; overflow-y: auto; }
+#denial { left: 164dp; top: 739dp; width: 1208dp; height: 28dp; font-size: 13dp; overflow-y: auto; }
+#footer-rule { left: 164dp; top: 771dp; width: 1208dp; height: 1dp; background-color: $line; }
+#review, #submit, #edit, #close { top: 788dp; width: 254dp; height: 42dp; font-size: 14dp; }
+#review, #submit { left: 164dp; } #edit { left: 430dp; } #close { left: 962dp; }
+#cancel-note { left: 430dp; top: 796dp; width: 510dp; height: 34dp; font-size: 12dp; color: $muted; }

@@ -145,6 +145,13 @@ LoadResult load_game(const std::filesystem::path& path,
                     LoadReason::DifferentCrisisRules,
                     "the save was made with different throne crisis rules");
     }
+    if (result.summary && !options.ignore_content_hash &&
+        selected_content.army_hash_conflict(result.summary->content_hash, result.summary->army_hash)) {
+        return fail(std::move(result),
+                    LoadOutcome::Incompatible,
+                    LoadReason::DifferentArmyRules,
+                    "the save was made with different military rules");
+    }
     if (const auto& summary = info.value().summary;
         summary && !options.ignore_content_hash && selected_content.content_hash != 0 &&
         summary->content_hash != 0 && summary->content_hash != selected_content.content_hash) {
@@ -154,7 +161,8 @@ LoadResult load_game(const std::filesystem::path& path,
                     "the save was made with another content set");
     }
 
-    auto data = sim::deserialize_save(bytes.value(), selected_content.religion_rules.get());
+    auto data = sim::deserialize_save(
+        bytes.value(), selected_content.religion_rules.get(), selected_content.army_routes());
     if (!data.has_value()) {
         return fail_from_error(std::move(result), data.error());
     }
@@ -241,9 +249,13 @@ std::vector<SaveEntry> scan_session_saves(const std::filesystem::path& dir,
                 entry.cls = SaveClass::Compatible;
             }
             const auto& selected_content = previous_campaign ? *previous_campaign : content;
-            if ((entry.cls == SaveClass::Compatible || entry.cls == SaveClass::ForeignContent) &&
-                !selected_content.matches_crisis_hash(entry.summary->crisis_hash)) {
+            if (entry.cls != SaveClass::Compatible && entry.cls != SaveClass::ForeignContent)
+                continue;
+            if (!selected_content.matches_crisis_hash(entry.summary->crisis_hash)) {
                 entry.cls = SaveClass::ForeignCrisisRules;
+            } else if (selected_content.army_hash_conflict(entry.summary->content_hash,
+                                                           entry.summary->army_hash)) {
+                entry.cls = SaveClass::ForeignArmyRules;
             }
         }
     }

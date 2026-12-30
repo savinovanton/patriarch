@@ -1,0 +1,12 @@
+format_version = 1
+
+army.front.pressure = "Давление на фронте"
+army.front.aggression = "Агрессивность"
+army.front.noise = "Шум"
+army.front.defence = "Защита"
+army.front.decay = "Затухание"
+army.front.clamp = "Ограничение давления"
+army.front.fatigue = "Усталость"
+army.front.target = "Целевая усталость"
+army.front.fatigue_pressure = "Давление фронта"
+army.front.fatigue_losses = "Потери от усталости"

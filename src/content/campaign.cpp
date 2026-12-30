@@ -1,9 +1,12 @@
 #include "pat/content/campaign.hpp"
 
+#include "pat/content/graph_content.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/province_bindings.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/core/assert.hpp"
+#include "pat/core/hash_stream.hpp"
+#include "pat/core/rng.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
@@ -15,6 +18,7 @@
 #include <limits>
 #include <utility>
 
+#include "campaign_army.hpp"
 #include "campaign_rules.hpp"
 #include "opening_economy.hpp"
 #include "scenario_command.hpp"
@@ -219,6 +223,34 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
                 return error(Session, "cannot restore the recorded M1 profile");
         }
         session.value() = *previous;
+    } else if (scenario_war(definition) &&
+               !(record.id && record.identity && record.id == session.value().*record.identity)) {
+        // The last civilian profile has the same 103 people. A replay of that start must
+        // neither trim the collateral branches nor install military systems midway.
+        auto graph = load_province_graph_content(source, kM1GraphId);
+        if (!graph)
+            return error(Session, format_errors(graph.error()));
+        auto army =
+            detail::prepare_campaign_army(setup.world, definition, sim::army::FrontState::War, graph.value());
+        if (!army)
+            return error(Session, army.error().message);
+        auto& current = session.value();
+        current.legacy_campaign = std::make_shared<const SessionContent>(current);
+        current.army = std::make_shared<const detail::CampaignArmy>(std::move(army).value());
+        // The previous identity already binds the roster, military_setup and economy.
+        // Add the real province graph and initial front to saves and to event-aware replays.
+        const auto routes_hash = graph.value().graph.hash();
+        const auto wartime_id = [&](std::uint64_t civilian) {
+            core::HashStream hash;
+            hash.u64(core::fnv1a64("m1.campaign.war.v1"));
+            hash.u64(civilian);
+            hash.u64(routes_hash);
+            hash.u64(current.army->rules_hash);
+            return hash.value();
+        };
+        current.content_hash = wartime_id(current.content_hash);
+        current.replay_id = wartime_id(current.replay_id);
+        setup.world.set_army_rules_hash(current.army->rules_hash);
     }
     setup.world.set_economy_rules_hash(session.value().content_hash);
 

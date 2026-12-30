@@ -95,6 +95,61 @@ void appoint_colonel(Fixture& f, CharacterId person) {
 
 }  // namespace
 
+TEST_CASE("crisis consequences: accepted coups reset only the crown guard standing in the capital") {
+    auto outcome = CoupOutcome::Success;
+    SUBCASE("success") {}
+    SUBCASE("partial success") {
+        outcome = CoupOutcome::Partial;
+    }
+    SUBCASE("failure") {
+        outcome = CoupOutcome::Failed;
+    }
+    Fixture f;
+    const auto order = pending(f, outcome);
+    for (std::uint32_t p = 0; p < 2; ++p) {
+        REQUIRE(f.world.create_province(pat::core::StringId(100 + p),
+                                        kCrown,
+                                        pat::core::Fixed32::from_int(100)) == ProvinceId(p));
+    }
+    REQUIRE(f.world.enable_army(ProvinceId(0)));
+    REQUIRE(f.world.set_initial_treasury(Account::crown(), 123'456));
+    std::array<army::Army, 3> before;
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        auto& row = before[i];
+        row.owner_kind = army::OwnerKind::Crown;
+        row.tag = i == 1 ? army::ArmyTag::Regular : army::ArmyTag::Guard;
+        row.pos_kind = army::PosKind::InProvince;
+        row.province = row.home = ProvinceId(i == 2 ? 1 : 0);
+        row.comp = {1500, 200, 30, 0};
+        row.morale_x100 = 8500;
+        row.supply_x100 = 9000;
+        row.quality = 55;
+        row.pay_arrears_months = 1;
+        row.commander = f.person(kCrown);
+        row.raised_on = kStart;
+        const auto id = f.world.create_army(row);
+        REQUIRE(id.has_value());
+        row.id = *id;
+    }
+    (void)f.world.advance_day();
+    resolve(f, order);
+    REQUIRE(f.world.army().armies.size() == before.size());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        auto expected = before[i];
+        if (i == 0 && outcome != CoupOutcome::Failed) {
+            expected.commander = {};
+            expected.morale_x100 = 6000;
+        }
+        const auto* after = f.world.find_army(expected.id);
+        REQUIRE(after != nullptr);
+        CHECK(*after == expected);
+        CHECK((after->flags & army::kArmyUnreliable) == 0);
+    }
+    if (outcome != CoupOutcome::Failed) {
+        CHECK(f.world.treasury(Account::crown()) == 123'456);
+    }
+}
+
 TEST_CASE("crisis consequences: a successful coup starts the player's six-month throne goal") {
     Fixture f;
     f.candidate = f.head(kOrganizer);

@@ -1,0 +1,6 @@
+format_version = 1
+ui.army.map.title = "Armies on the map"
+ui.army.map.supply = "Supply"
+ui.army.map.fortifications = "Fortifications"
+ui.army.map.unrest = "Unrest"
+ui.army.map.supply_scope = "Supply for visible troops in this province"

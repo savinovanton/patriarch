@@ -1,6 +1,13 @@
 #include "pat/sim/economy/breakdown.hpp"
 
 #include "pat/sim/ai/utility.hpp"
+#include "pat/sim/army/battle_terms.hpp"
+#include "pat/sim/army/front_terms.hpp"
+#include "pat/sim/army/march_time.hpp"
+#include "pat/sim/army/rebel_terms.hpp"
+#include "pat/sim/army/siege_terms.hpp"
+#include "pat/sim/army/supply_terms.hpp"
+#include "pat/sim/army/upkeep_terms.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -12,7 +19,7 @@ namespace pat::sim::economy {
 namespace {
 
 // One row per issued term code, ascending by code (checked by a test). Keys are localisation keys.
-constexpr std::array kTermKeys{
+constexpr auto kTermKeys = std::to_array<TermKey>({
     TermKey{term::kTaxBase, "economy.tax.base"},
     TermKey{term::kTaxPolicy, "economy.tax.policy"},
     TermKey{term::kTaxWealth, "economy.tax.wealth"},
@@ -173,6 +180,92 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
 
+    TermKey{army::battle_term::kPower, "army.battle.power"},
+    TermKey{army::battle_term::kInfantry, "army.battle.infantry"},
+    TermKey{army::battle_term::kCavalry, "army.battle.cavalry"},
+    TermKey{army::battle_term::kArtillery, "army.battle.artillery"},
+    TermKey{army::battle_term::kIrregular, "army.battle.irregular"},
+    TermKey{army::battle_term::kBase, "army.battle.base"},
+    TermKey{army::battle_term::kQuality, "army.battle.quality"},
+    TermKey{army::battle_term::kExperience, "army.battle.experience"},
+    TermKey{army::battle_term::kMorale, "army.battle.morale"},
+    TermKey{army::battle_term::kSupply, "army.battle.supply"},
+    TermKey{army::battle_term::kTerrain, "army.battle.terrain"},
+    TermKey{army::battle_term::kFortification, "army.battle.fortification"},
+    TermKey{army::battle_term::kCommander, "army.battle.commander"},
+    TermKey{army::battle_term::kSally, "army.battle.sally"},
+    TermKey{army::battle_term::kProbability, "army.battle.probability"},
+    TermKey{army::battle_term::kAdvantage, "army.battle.advantage"},
+    TermKey{army::battle_term::kSigmoid, "army.battle.sigmoid"},
+    TermKey{army::battle_term::kProbabilityClamp, "army.battle.probability_clamp"},
+    TermKey{army::battle_term::kLosses, "army.battle.losses"},
+    TermKey{army::battle_term::kBaseLoss, "army.battle.base_loss"},
+    TermKey{army::battle_term::kAssaultLoss, "army.battle.assault_loss"},
+    TermKey{army::battle_term::kInfantryLoss, "army.battle.infantry_loss"},
+    TermKey{army::battle_term::kCavalryLoss, "army.battle.cavalry_loss"},
+    TermKey{army::battle_term::kArtilleryLoss, "army.battle.artillery_loss"},
+    TermKey{army::battle_term::kIrregularLoss, "army.battle.irregular_loss"},
+
+    TermKey{army::supply_term::kLimit, "army.supply.limit"},
+    TermKey{army::supply_term::kPeasants, "army.supply.peasants"},
+    TermKey{army::supply_term::kTownsfolk, "army.supply.townsfolk"},
+    TermKey{army::supply_term::kCossacks, "army.supply.cossacks"},
+    TermKey{army::supply_term::kTerrain, "army.supply.terrain"},
+    TermKey{army::supply_term::kSeason, "army.supply.season"},
+    TermKey{army::supply_term::kRelation, "army.supply.relation"},
+    TermKey{army::supply_term::kBuildings, "army.supply.buildings"},
+    TermKey{army::supply_term::kNeed, "army.supply.need"},
+    TermKey{army::supply_term::kCover, "army.supply.cover"},
+    TermKey{army::supply_term::kShortage, "army.supply.shortage"},
+    TermKey{army::supply_term::kAttrition, "army.supply.attrition"},
+    TermKey{army::supply_term::kDeficit, "army.supply.deficit"},
+    TermKey{army::supply_term::kWinter, "army.supply.winter"},
+    TermKey{army::supply_term::kDays, "army.supply.days"},
+
+    TermKey{army::march_term::kTotal, "army.march.total"},
+    TermKey{army::march_term::kLength, "army.march.length"},
+    TermKey{army::march_term::kSpeed, "army.march.speed"},
+    TermKey{army::march_term::kTerrain, "army.march.terrain"},
+    TermKey{army::march_term::kSeason, "army.march.season"},
+    TermKey{army::march_term::kRoad, "army.march.road"},
+    TermKey{army::march_term::kRounding, "army.march.rounding"},
+
+    TermKey{army::siege_term::kProgress, "army.siege.progress"},
+    TermKey{army::siege_term::kInfantry, "army.siege.infantry"},
+    TermKey{army::siege_term::kCavalry, "army.siege.cavalry"},
+    TermKey{army::siege_term::kArtillery, "army.siege.artillery"},
+    TermKey{army::siege_term::kIrregular, "army.siege.irregular"},
+    TermKey{army::siege_term::kDefence, "army.siege.defence"},
+    TermKey{army::siege_term::kWalls, "army.siege.walls"},
+    TermKey{army::siege_term::kGarrison, "army.siege.garrison"},
+    TermKey{army::siege_term::kProgressLimit, "army.siege.progress_limit"},
+    TermKey{army::siege_term::kAssault, "army.siege.assault"},
+    TermKey{army::siege_term::kAssaultMultiplier, "army.siege.assault_multiplier"},
+    TermKey{army::siege_term::kAssaultReady, "army.siege.assault_ready"},
+
+    TermKey{army::upkeep_term::kTotal, "army.upkeep.total"},
+    TermKey{army::upkeep_term::kInfantry, "army.upkeep.infantry"},
+    TermKey{army::upkeep_term::kCavalry, "army.upkeep.cavalry"},
+    TermKey{army::upkeep_term::kArtillery, "army.upkeep.artillery"},
+    TermKey{army::upkeep_term::kIrregular, "army.upkeep.irregular"},
+    TermKey{army::upkeep_term::kQuality, "army.upkeep.quality"},
+    TermKey{army::upkeep_term::kFortresses, "army.upkeep.fortresses"},
+
+    TermKey{army::front_term::kPressure, "army.front.pressure"},
+    TermKey{army::front_term::kAggression, "army.front.aggression"},
+    TermKey{army::front_term::kNoise, "army.front.noise"},
+    TermKey{army::front_term::kDefence, "army.front.defence"},
+    TermKey{army::front_term::kDecay, "army.front.decay"},
+    TermKey{army::front_term::kClamp, "army.front.clamp"},
+    TermKey{army::front_term::kFatigue, "army.front.fatigue"},
+    TermKey{army::front_term::kTarget, "army.front.target"},
+    TermKey{army::front_term::kFatiguePressure, "army.front.fatigue_pressure"},
+    TermKey{army::front_term::kFatigueLosses, "army.front.fatigue_losses"},
+
+    TermKey{army::rebel_term::kSize, "army.rebels.size"},
+    TermKey{army::rebel_term::kShare, "army.rebels.share"},
+    TermKey{army::rebel_term::kPopulation, "army.rebels.population"},
+
     TermKey{ai::term::kUtility, "ai.term.code_19000"},
     TermKey{ai::term::kBase, "ai.term.code_19001"},
     TermKey{ai::term::kArchetype, "ai.term.code_19002"},
@@ -229,7 +322,7 @@ constexpr std::array kTermKeys{
     TermKey{game::goal_term::kThrone + game::goal_term::kRecordedOffset, "game.goal.recorded_throne"},
     TermKey{game::goal_term::kSandbox, "game.goal.sandbox"},
     TermKey{game::goal_term::kSandbox + game::goal_term::kRecordedOffset, "game.goal.recorded_sandbox"},
-};
+});
 
 static_assert(is_sorted_term_table(kTermKeys));
 

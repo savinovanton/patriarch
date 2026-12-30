@@ -229,7 +229,11 @@ void Dispatcher::run(World& world,
                      std::span<const FeudEventChange> feud_changes,
                      std::span<const PlotChange> plot_changes,
                      std::span<const InvestigationChange> investigation_changes,
-                     std::span<const AiChange> ai_changes) {
+                     std::span<const AiChange> ai_changes,
+                     std::span<const SiegeEndChange> siege_ends,
+                     std::span<const RebelEndChange> rebel_ends,
+                     std::span<const FrontStateChange> front_state_changes,
+                     std::span<const ArmyChange> army_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -241,7 +245,11 @@ void Dispatcher::run(World& world,
                         feud_changes,
                         plot_changes,
                         investigation_changes,
-                        ai_changes);
+                        ai_changes,
+                        siege_ends,
+                        rebel_ends,
+                        front_state_changes,
+                        army_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -295,6 +303,41 @@ void add_occurrence(std::vector<Occurrence>& out,
     out.push_back(occ);
 }
 
+void add_battle(std::vector<Occurrence>& out, const World& world, const army::BattleReport& report) {
+    if (report.winner_side >= report.sides.size() || !world.exists(report.province))
+        return;
+    const auto owner = [](const army::BattleSide& side) {
+        return side.owner_kind == army::OwnerKind::Dynasty ? dynasty_scope(side.owner) : Scope{};
+    };
+    const auto commander = [&](const army::BattleSide& side) {
+        const auto scope = character_scope(side.commander);
+        return scope_usable(world, scope, true) ? scope : Scope{};
+    };
+    const auto province = province_scope(report.province);
+    const auto winner = report.winner_side;
+    add_occurrence(out,
+                   action::kBattleResolved,
+                   winner + 256 * static_cast<int>(report.kind),
+                   {province},
+                   {owner(report.sides[0]),
+                    owner(report.sides[1]),
+                    commander(report.sides[winner]),
+                    commander(report.sides[1U - winner])},
+                   report.seq);
+    for (const auto& side : report.sides) {
+        if (side.fate != army::CommanderFate::Wounded && side.fate != army::CommanderFate::Killed)
+            continue;
+        const auto person = commander(side);
+        if (person.kind == ScopeKind::Character) {
+            add_occurrence(out,
+                           action::kCommanderFate,
+                           static_cast<int>(side.fate),
+                           {person, dynasty_scope(house_of(world, side.commander))},
+                           {province});
+        }
+    }
+}
+
 }  // namespace
 
 void Dispatcher::collect_occurrences(World& world,
@@ -305,7 +348,11 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const FeudEventChange> feud_changes,
                                      std::span<const PlotChange> plot_changes,
                                      std::span<const InvestigationChange> investigation_changes,
-                                     std::span<const AiChange> ai_changes) {
+                                     std::span<const AiChange> ai_changes,
+                                     std::span<const SiegeEndChange> siege_ends,
+                                     std::span<const RebelEndChange> rebel_ends,
+                                     std::span<const FrontStateChange> front_state_changes,
+                                     std::span<const ArmyChange> army_changes) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -388,6 +435,10 @@ void Dispatcher::collect_occurrences(World& world,
         }
     };
     const auto visitor = Overloaded{
+        [&](const cmd::SetFrontState& c) {
+            if (c.kind == cmd::FrontStep::Monthly && (c.crossed == -1 || c.crossed == 1))
+                add_occurrence(occurrences_, action::kFrontThreshold, c.crossed, {kRealm});
+        },
         [&](const cmd::SetGoal& c) { emit_goal_change(c); },
         [&](const cmd::ChangeGoal& c) { emit_goal_change(c); },
         [&](const cmd::ResolveGoal& c) {
@@ -648,8 +699,95 @@ void Dispatcher::collect_occurrences(World& world,
         [](const auto&) {}};
     for (; index < applied.size(); ++index) {
         const LoggedCommand& entry = applied[index];
+        // ResolveBattle holds the accepted report. Later fights may have evicted it from the ring,
+        // killed the commander or removed either regiment by the time the dispatcher runs.
+        if (entry.accepted()) {
+            if (const auto* battle = std::get_if<cmd::ResolveBattle>(&entry.command.payload);
+                battle && battle->report)
+                add_battle(occurrences_, world, *battle->report);
+        }
+        while (!army_changes.empty() && army_changes.front().command_index <= index) {
+            const auto& change = army_changes.front();
+            if (change.command_index == index && entry.accepted() && world.exists(change.province)) {
+                const auto place = province_scope(change.province);
+                const auto owner = dynasty_scope(change.owner);
+                using Kind = ArmyChange::Kind;
+                switch (change.kind) {
+                    case Kind::Raised:
+                        if (std::holds_alternative<cmd::RaiseArmy>(entry.command.payload) ||
+                            std::holds_alternative<cmd::SpawnInsurgents>(entry.command.payload))
+                            add_occurrence(occurrences_,
+                                           action::kArmyRaised,
+                                           change.value,
+                                           {place, owner},
+                                           {character_scope(change.commander)});
+                        break;
+                    case Kind::Disbanded:
+                        // Casualties take the same removal path as an explicit DisbandArmy.
+                        if (std::holds_alternative<cmd::DisbandArmy>(entry.command.payload) ||
+                            std::holds_alternative<cmd::ResolveBattle>(entry.command.payload) ||
+                            std::holds_alternative<cmd::AdvanceSiege>(entry.command.payload) ||
+                            std::holds_alternative<cmd::SetFrontState>(entry.command.payload) ||
+                            std::holds_alternative<cmd::ApplyArmyAttrition>(entry.command.payload))
+                            add_occurrence(
+                                occurrences_, action::kArmyDisbanded, change.value, {place, owner});
+                        break;
+                    case Kind::Unreliable:
+                        if (const auto* batch = std::get_if<cmd::ApplyArmyAttrition>(&entry.command.payload);
+                            batch && batch->reason == cmd::AttritionReason::Pay)
+                            add_occurrence(
+                                occurrences_, action::kArmyUnreliable, change.value, {place, owner});
+                        break;
+                }
+            }
+            army_changes = army_changes.subspan(1);
+        }
+        while (!front_state_changes.empty() && front_state_changes.front().command_index <= index) {
+            const auto& change = front_state_changes.front();
+            const auto* command = std::get_if<cmd::SetFrontState>(&entry.command.payload);
+            if (change.command_index == index && entry.accepted() && command &&
+                command->kind == cmd::FrontStep::State) {
+                const auto current = static_cast<std::uint8_t>(command->state);
+                if (current >= 1 && current <= 4 && change.previous >= 1 && change.previous <= 4 &&
+                    current != change.previous)
+                    add_occurrence(
+                        occurrences_, action::kFrontStateChanged, current + 256 * change.previous, {kRealm});
+            }
+            front_state_changes = front_state_changes.subspan(1);
+        }
+        // Drain rejected and stale boundaries too, so no earlier record hides a later removal.
+        while (!rebel_ends.empty() && rebel_ends.front().command_index <= index) {
+            const auto& change = rebel_ends.front();
+            bool supported = false;
+            if (const auto* battle = std::get_if<cmd::ResolveBattle>(&entry.command.payload))
+                supported = battle->report != nullptr;
+            else if (const auto* disband = std::get_if<cmd::DisbandArmy>(&entry.command.payload))
+                supported = disband->reason == cmd::ArmyDisbandReason::Defeated ||
+                            disband->reason == cmd::ArmyDisbandReason::Dissolved;
+            else if (const auto* attrition = std::get_if<cmd::ApplyArmyAttrition>(&entry.command.payload))
+                supported = attrition->reason == cmd::AttritionReason::Supply;
+            if (change.command_index == index && entry.accepted() && supported &&
+                world.exists(change.province) && change.lost_pm <= 1000 &&
+                (!change.by_house.valid() || world.exists(change.by_house))) {
+                add_occurrence(occurrences_,
+                               action::kRebelsDefeated,
+                               change.lost_pm,
+                               {province_scope(change.province)},
+                               {dynasty_scope(change.by_house)});
+            }
+            rebel_ends = rebel_ends.subspan(1);
+        }
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            while (!siege_ends.empty() && siege_ends.front().command_index == index) {
+                const auto& change = siege_ends.front();
+                add_occurrence(occurrences_,
+                               action::kSiegeEnd,
+                               change.end_kind,
+                               {province_scope(change.province)},
+                               {dynasty_scope(change.besieger), dynasty_scope(change.holder)});
+                siege_ends = siege_ends.subspan(1);
+            }
             while (!ai_changes.empty() && ai_changes.front().command_index == index) {
                 const auto& change = ai_changes.front();
                 const auto param = change.current + 256 * change.previous;

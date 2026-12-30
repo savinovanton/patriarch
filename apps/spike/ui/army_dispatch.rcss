@@ -1,0 +1,34 @@
+/* Exact shell and column geometry from review_army_reports.pd (1920 x 1080).
+   Rows flow and scroll inside each board region to accommodate real reports and either language. */
+.dispatch-panel { top: 322dp; width: 393dp; height: 413dp; background-color: $paper; border: 1dp $line; border-radius: 2dp; }
+#left-panel { left: 164dp; }
+#middle-panel { left: 571dp; }
+#right-panel { left: 978dp; }
+.dispatch-panel-title { left: 41dp; top: 15dp; right: 20dp; height: 45dp; font-family: $serif; font-size: $type_21; overflow: hidden; }
+.dispatch-panel-rule { left: 20dp; right: 20dp; top: 62dp; height: 1dp; background-color: $line; }
+.dispatch-rows { left: 20dp; right: 14dp; top: 78dp; bottom: 12dp; overflow: auto; }
+.dispatch-row { position: relative; width: 100%; padding: 9dp 12dp 10dp 20dp; border: 1dp transparent; border-bottom-color: $line; tab-index: auto; }
+.dispatch-label, .dispatch-value, .dispatch-note { position: relative; width: 100%; white-space: pre-wrap; }
+.dispatch-label { font-size: $type_16; color: $text; }
+.dispatch-value { margin-top: 3dp; font-family: $serif; font-size: $type_21; color: $green; }
+.dispatch-note { margin-top: 4dp; font-size: $type_15; color: $muted; }
+.dispatch-row:hover { background-color: $paper2; }
+.kbd .dispatch-row:focus, .kbd #metric:focus { background-color: $paper2; border-color: $gold; }
+#warning { left: 696dp; top: 788dp; width: 676dp; height: 42dp; color: $red; font-size: $type_14; white-space: pre-wrap; overflow: auto; }
+#confirm, #back { top: 788dp; width: 254dp; height: 42dp; font-size: $type_14; justify-content: center; }
+#confirm { left: 164dp; }
+#back { left: 430dp; }
+.confirming #left-panel { width: 597dp; }
+.confirming #middle-panel { left: 775dp; width: 597dp; }
+.confirming #notice { color: $text; }
+.bulletin #left-panel, .bulletin #middle-panel { width: 339dp; }
+.bulletin #middle-panel { left: 517dp; }
+.bulletin #right-panel { left: 872dp; width: 500dp; background-color: $panel; color: $light; }
+.bulletin #right-panel .dispatch-label { color: $light; }
+.bulletin #right-panel .dispatch-row:hover { background-color: $panel; }
+.bulletin #right-panel .dispatch-panel-title { color: $gold; }
+.bulletin .dispatch-panel-title { font-size: 19dp; }
+.dispatch-rows scrollbarvertical { width: 10dp; }
+.dispatch-rows scrollbarvertical slidertrack { background-color: $paper2; }
+.dispatch-rows scrollbarvertical sliderbar { width: 10dp; min-height: 24dp; background-color: $line; border-radius: 2dp; }
+.dispatch-rows scrollbarvertical sliderarrowdec, .dispatch-rows scrollbarvertical sliderarrowinc { width: 0; height: 0; }

@@ -205,8 +205,8 @@ public:
                                                    context.content ? context.content->court : nullptr);
         context.emit(Command{{}, monthly_command(world, *rules_, aggregates, context)});
         if (context.content && context.content->court) {
-            if (const auto guard =
-                    monthly_guard_control(world, *context.content->court, *rules_, context.emitted)) {
+            if (const auto guard = monthly_guard_control(
+                    world, *context.content->court, *rules_, context.emitted, context.content->army)) {
                 context.emit(Command{{}, *guard});
             }
         }

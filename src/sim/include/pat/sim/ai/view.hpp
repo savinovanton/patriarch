@@ -19,6 +19,7 @@
 namespace pat::sim {
 struct MarriageRules;
 class WorkBudget;
+struct Command;
 struct CommandContent;
 namespace cmd {
 struct SetEducation;
@@ -35,6 +36,7 @@ namespace pat::sim::ai {
 struct GoalFacts;
 struct PoliticalChoice;
 struct EstateChoice;
+struct ArmyChoice;
 
 struct MatchProspect {
     CharacterId partner;
@@ -180,9 +182,10 @@ public:
            const MarriageRules* marriage = nullptr,
            const army::ProvinceGraph* graph = nullptr,
            const CommandContent* content = nullptr,
-           std::span<const family::Negotiation> reserved_envoys = {})
+           std::span<const family::Negotiation> reserved_envoys = {},
+           const std::vector<Command>* pending = nullptr)
         : world_(world), viewer_(viewer), rules_(rules), marriage_(marriage), graph_(graph),
-          content_(content), reserved_envoys_(reserved_envoys) {}
+          content_(content), reserved_envoys_(reserved_envoys), pending_(pending) {}
     [[nodiscard]] DynastyId viewer() const noexcept { return viewer_; }
     [[nodiscard]] Date today() const noexcept;
     [[nodiscard]] std::optional<HouseView> house(DynastyId id) const;
@@ -233,6 +236,8 @@ public:
     /// With the borrowed content graph, foreign armies in adjacent territory are visible. Without it,
     /// only own armies and rebels in own provinces are disclosed.
     [[nodiscard]] std::vector<army::Army> armies() const;
+    [[nodiscard]] std::uint64_t army_work() const;
+    [[nodiscard]] std::vector<ArmyChoice> army_choices() const;
 
 private:
     const World& world_;
@@ -242,6 +247,7 @@ private:
     const army::ProvinceGraph* graph_;
     const CommandContent* content_;
     std::span<const family::Negotiation> reserved_envoys_;
+    const std::vector<Command>* pending_;
     [[nodiscard]] CharacterId proposer() const;
     [[nodiscard]] std::int32_t gift_share() const;
     void append_estate_policies(std::vector<EstateChoice>& out, const GoalFacts& facts) const;

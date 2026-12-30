@@ -7,12 +7,14 @@ set(sim_sources
     ai/schedule.cpp
     ai/event_chooser.cpp
     ai/dynasty_agent.cpp
+    ai/army_view.cpp
     ai/court_view.cpp
     ai/economy_view.cpp
     ai/estate_administration.cpp
     ai/estate_policy.cpp
     ai/political_view.cpp
     ai/family_view.cpp
+    ai/planners/army.cpp
     ai/planners/court.cpp
     ai/planners/economy.cpp
     ai/planners/political.cpp
@@ -24,9 +26,72 @@ set(sim_sources
     ai/text.cpp
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
+    include/pat/sim/army/systems.hpp
+    army/systems.cpp
     include/pat/sim/army/command_types.hpp
     include/pat/sim/army/commands.hpp
     army/commands.cpp
+    army/movement.hpp
+    army/movement.cpp
+    include/pat/sim/army/march_time.hpp
+    army/march_time.cpp
+    include/pat/sim/army/routes.hpp
+    army/routes.cpp
+    include/pat/sim/army/losses.hpp
+    include/pat/sim/army/supply.hpp
+    include/pat/sim/army/supply_terms.hpp
+    army/losses.cpp
+    army/attrition_internal.hpp
+    army/attrition.cpp
+    include/pat/sim/army/upkeep_cost.hpp
+    include/pat/sim/army/upkeep_terms.hpp
+    army/upkeep_cost.cpp
+    include/pat/sim/army/upkeep.hpp
+    army/upkeep.cpp
+    army/upkeep_internal.hpp
+    army/payroll_rows.cpp
+    army/supply_math.cpp
+    army/supply.cpp
+    include/pat/sim/army/battle.hpp
+    include/pat/sim/army/battle_terms.hpp
+    include/pat/sim/army/battle_system.hpp
+    army/battle_io.hpp
+    army/battle_math.cpp
+    army/battle_internal.hpp
+    army/battle.cpp
+    army/battle_system.cpp
+    include/pat/sim/army/siege.hpp
+    include/pat/sim/army/siege_math.hpp
+    include/pat/sim/army/siege_terms.hpp
+    army/siege_math.cpp
+    army/assault_force.hpp
+    army/assault_force.cpp
+    army/assault_internal.hpp
+    army/assault.cpp
+    army/siege_orders.cpp
+    army/siege.cpp
+    include/pat/sim/army/rebel_math.hpp
+    include/pat/sim/army/rebel_terms.hpp
+    include/pat/sim/army/rebels.hpp
+    army/rebel_changes.hpp
+    army/rebel_math.cpp
+    army/rebel_orders.cpp
+    army/rebels.cpp
+    include/pat/sim/army/advisor.hpp
+    include/pat/sim/army/march_forecast.hpp
+    include/pat/sim/army/front.hpp
+    include/pat/sim/army/front_math.hpp
+    include/pat/sim/army/front_terms.hpp
+    army/advisor.cpp
+    army/advisor_muster.cpp
+    army/advisor_snapshot.cpp
+    army/advisor_system.cpp
+    army/front_math.cpp
+    army/front.cpp
+    include/pat/sim/army/guard_source.hpp
+    army/guard_source.cpp
+    include/pat/sim/army/crown_commanders.hpp
+    army/crown_commanders.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp
@@ -208,6 +273,9 @@ set(sim_sources
     events/character_triggers.cpp
     events/disasm.cpp
     events/ai.cpp
+    events/army_effects.cpp
+    events/army_front_effects.cpp
+    events/army_triggers.cpp
     events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
@@ -349,6 +417,8 @@ add_library(patriarch_sim_model STATIC
     economy/rules.cpp
     events/catalog.cpp
     events/catalog_ai.cpp
+    events/catalog_army_effects.cpp
+    events/catalog_army_triggers.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
     events/catalog_crisis.cpp
@@ -392,9 +462,10 @@ add_library(patriarch_sim_model STATIC
 add_library(patriarch::sim_model ALIAS patriarch_sim_model)
 patriarch_configure_sim_target(patriarch_sim_model)
 
-if(MSVC)
-    # A single Debug COFF archive no longer fits lib.exe's 32-bit file offsets (LNK1248).
-    # Partition the source list once. Keep non-Windows archive extraction unchanged.
+# Keep the large runtime objects outside the main archive. MSVC hit the COFF
+# offset limit (LNK1248) and GNU ranlib rejected the combined Linux Tracy archive.
+set(sim_object_modules "")
+if(MSVC OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
     set(sim_runtime ${sim_sources})
     list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
     set(sim_events ${sim_sources})
@@ -423,7 +494,7 @@ add_library(patriarch::sim ALIAS patriarch_sim)
 patriarch_configure_sim_target(patriarch_sim)
 target_link_libraries(patriarch_sim PUBLIC patriarch::sim_model)
 
-if(MSVC)
+if(sim_object_modules)
     # Only final link steps consume these objects. Adding them to the static library's own
     # sources or implementation dependencies would put them back into the oversized archive.
     foreach(module IN LISTS sim_object_modules)

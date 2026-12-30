@@ -340,9 +340,12 @@ ui::CoupOddsView odds_view(const CrisisContext& context, const Plot& plot) {
     view.power = crisis_explanation(context.loc, power);
     view.chance = crisis_explanation(context.loc, chance);
     if (!context.rules.court ||
-        sim::crisis::calculate_guard_control(
-            context.world, *context.rules.court, *context.rules.crisis, realm.guard_shift_x100, &guard) !=
-            realm.guard_control_x100) {
+        sim::crisis::calculate_guard_control(context.world,
+                                             *context.rules.court,
+                                             *context.rules.crisis,
+                                             realm.guard_shift_x100,
+                                             &guard,
+                                             context.rules.army) != realm.guard_control_x100) {
         // The odds use the last published guard control even before the next control update.
         guard.begin(16410, sim::economy::Unit::Hundredths, realm.guard_control_x100);
     }

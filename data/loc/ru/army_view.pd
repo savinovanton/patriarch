@@ -1,0 +1,18 @@
+format_version = 1
+
+ui.army.view.vacant = "Командир не назначен"
+ui.army.view.march = "{from} — {to} · прибытие {date}"
+ui.army.view.deployed = "На службе у государя"
+ui.army.view.assault_queued = "Полки готовятся к штурму."
+ui.army.view.assault_retry = "Гарнизон отбил штурм. Новый приказ возможен с {date}."
+ui.army.view.target = "Марш в уезд {place}"
+ui.army.view.idle = "Ожидает приказа"
+ui.army.view.training = "Обучение до {date}"
+ui.army.view.rest = "Отдых до {date}"
+ui.army.view.arrears = "Жалованье задержано на {n} {n:plural(месяц|месяца|месяцев)}."
+ui.army.view.shortage = "Недостаток припасов грозит потерями."
+ui.army.view.levy = "Ополчение распустят {date}."
+ui.army.view.branch = "{name} {n:group}"
+ui.army.view.battle = "{place} · {date}"
+ui.army.view.assault_losses = "Потери всех штурмующих отрядов — {n:group} чел."
+ui.army.view.losses = "Потери полка — {n:group} чел."

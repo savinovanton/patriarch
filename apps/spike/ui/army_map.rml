@@ -1,0 +1,69 @@
+<rml>
+<head>
+    <title>Military map</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="army_map.rcss"/>
+</head>
+<body id="army_map" data-model="army_map" data-event-keydown="key()">
+<div id="army-map-world">
+    <div class="army-route" data-for="route, i : routes" data-attr-id="'army-route-' + i"
+         data-class-hidden="!route.visible" data-class-is-marching="route.marching"
+         data-style-left="route.left" data-style-top="route.top" data-style-width="route.width"
+         data-style-transform="route.rotation">
+        <div class="army-route-line"></div>
+        <div class="army-route-head head-a"></div>
+        <div class="army-route-head head-b"></div>
+    </div>
+
+    <div class="army-stack-anchor" data-for="row, i : stacks" data-attr-id="'army-stack-anchor-' + i"
+         data-class-hidden="!row.visible" data-style-left="row.left" data-style-top="row.top">
+        <button class="btn army-marker army-stack" data-attr-id="'army-stack-' + i"
+                data-class-is-crown="row.side == 1" data-class-is-rebel="row.side == 2"
+                data-class-is-marching="row.marching" data-attr-data-tip="row.tip"
+                data-event-click="act(row.key)"><span>{{ row.label }}</span></button>
+        <button class="btn army-open" data-if="row.own" data-attr-id="'army-open-' + i"
+                data-attr-title="row.open_label" data-attr-data-tip="row.tip + ':open'"
+                data-event-click="act(row.key + ':open')"><span>…</span></button>
+    </div>
+
+    <div class="army-layer" data-if="supply_on">
+        <button class="btn army-marker army-supply" data-for="row, i : supplies"
+                data-attr-id="'army-supply-' + i" data-class-hidden="!row.visible"
+                data-class-is-deficit="row.deficit" data-style-left="row.left" data-style-top="row.top"
+                data-attr-data-tip="row.tip" data-event-click="act(row.key)"><span>{{ row.label }}</span></button>
+    </div>
+    <div class="army-layer" data-if="fort_on">
+        <button class="btn army-marker army-fort" data-for="row, i : forts"
+                data-attr-id="'army-fort-' + i" data-class-hidden="!row.visible"
+                data-class-is-rebel="row.rebel" data-style-left="row.left" data-style-top="row.top"
+                data-attr-data-tip="row.tip" data-event-click="act(row.key)"><span>{{ row.label }}</span></button>
+    </div>
+    <div class="army-layer" data-if="unrest_on">
+        <button class="btn army-marker army-unrest" data-for="row, i : unrest"
+                data-attr-id="'army-unrest-' + i" data-class-hidden="!row.visible"
+                data-style-left="row.left" data-style-top="row.top"
+                data-attr-data-tip="row.tip" data-event-click="act(row.key)"><span>{{ row.label }}</span></button>
+    </div>
+</div>
+
+<div id="army-map-controls">
+    <div id="army-map-title">{{ title }}</div>
+    <button id="army-map-supply" class="btn army-map-toggle" data-class-btn-primary="supply_on"
+            data-attr-aria-pressed="supply_on" data-event-click="toggle('supply')"><span>{{ supply_label }}</span></button>
+    <button id="army-map-fort" class="btn army-map-toggle" data-class-btn-primary="fort_on"
+            data-attr-aria-pressed="fort_on" data-event-click="toggle('fort')"><span>{{ fort_label }}</span></button>
+    <button id="army-map-unrest" class="btn army-map-toggle" data-class-btn-primary="unrest_on"
+            data-attr-aria-pressed="unrest_on" data-event-click="toggle('unrest')"><span>{{ unrest_label }}</span></button>
+    <button id="army-map-roster" class="btn army-map-toggle" data-event-click="act('roster')"><span>{{ roster_label }}</span></button>
+    <button id="army-map-close" class="btn army-map-toggle" data-attr-title="close_label"
+            data-event-click="act('close')"><span>×</span></button>
+    <div id="army-map-legend">
+        <span class="army-legend-house">{{ house_label }}</span>
+        <span class="army-legend-crown">{{ crown_label }}</span>
+        <span class="army-legend-rebel">{{ rebels_label }}</span>
+        <span class="army-legend-route">{{ route_label }}</span>
+    </div>
+</div>
+</body>
+</rml>

@@ -41,10 +41,11 @@ struct ReviewSheet {
               const loc::Localizer& strings,
               const char* id,
               std::initializer_list<const char*> names,
-              Controller& owner) {
+              Controller& owner,
+              Rml::DataTypeRegister* types = nullptr) {
         context = ui.context();
         loc = &strings;
-        auto ctor = context->CreateDataModel(id);
+        auto ctor = context->CreateDataModel(id, types);
         if (!ctor)
             return false;
         name = id;

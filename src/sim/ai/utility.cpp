@@ -2,6 +2,7 @@
 
 #include "pat/core/fixed.hpp"
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/command.hpp"
 
 #include <algorithm>
 #include <tuple>
@@ -178,6 +179,11 @@ std::int32_t candidate_score(const DecisionRules& input,
                              economy::Breakdown* out) noexcept {
     Steps steps(out, term::kCandidate, term::kDomain, scaled(candidate.domain_pm));
     steps.multiply(term::kGoal, bounded(candidate.goal_net.value_or(net)));
+    // House agents price front service here; Crown dispatch does not use candidate scoring.
+    // Apply eagerness before costs so it never discounts attention or payment.
+    if (candidate.tag == static_cast<std::uint16_t>(CommandType::AssignToFront) &&
+        personality(input).front_eagerness_pm != 1000)
+        steps.multiply(term::kArchetype, personality(input).front_eagerness_pm);
     steps.multiply(term::kRisk, candidate.risk ? personality(input).risk_pm : 1000);
     steps.multiply(term::kPlayer, candidate.targets_player ? difficulty(input).player_bias_pm : 1000);
     steps.deduct(input.rules.goals, candidate.cost, term::kCandidateAp, term::kCandidateLoss);

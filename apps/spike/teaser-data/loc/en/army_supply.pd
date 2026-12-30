@@ -1,0 +1,17 @@
+format_version = 1
+
+army.supply.limit = "Supply limit (people)"
+army.supply.peasants = "Peasants"
+army.supply.townsfolk = "Townsfolk"
+army.supply.cossacks = "Cossacks"
+army.supply.terrain = "Terrain"
+army.supply.season = "Season"
+army.supply.relation = "Owner relations"
+army.supply.buildings = "Buildings"
+army.supply.need = "Supply need"
+army.supply.cover = "Coverage (per mille)"
+army.supply.shortage = "Shortage (per mille)"
+army.supply.attrition = "Daily attrition (ppm)"
+army.supply.deficit = "Shortage effect"
+army.supply.winter = "Winter effect"
+army.supply.days = "Days to attrition"

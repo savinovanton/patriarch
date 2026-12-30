@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (41)
+## Предикаты (триггеры) (45)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -46,13 +46,17 @@
 | 1278 | `has_claim` | character | — | `tooltip.trigger.has_claim`, `tooltip.trigger.has_claim.not`, `tooltip.trigger.has_claim.fail` | `has_claim = yes` | — |
 | 1280 | `in_plot` | character, dynasty | — | `tooltip.trigger.in_plot`, `tooltip.trigger.in_plot.not`, `tooltip.trigger.in_plot.fail` | `in_plot = yes` | — |
 | 1282 | `plot_known` | dynasty | — | `tooltip.trigger.plot_known`, `tooltip.trigger.plot_known.not`, `tooltip.trigger.plot_known.fail` | `plot_known = yes` | — |
+| 1322 | `has_rebels` | province | — | `tooltip.trigger.has_rebels`, `tooltip.trigger.has_rebels.not`, `tooltip.trigger.has_rebels.fail` | `has_rebels = yes` | — |
+| 1325 | `fortress_held_by_rebels` | province | — | `tooltip.trigger.fortress_held_by_rebels`, `tooltip.trigger.fortress_held_by_rebels.not`, `tooltip.trigger.fortress_held_by_rebels.fail` | `fortress_held_by_rebels = yes` | — |
+| 1326 | `under_siege` | province | — | `tooltip.trigger.under_siege`, `tooltip.trigger.under_siege.not`, `tooltip.trigger.under_siege.fail` | `under_siege = yes` | — |
+| 1335 | `commands_army` | character | — | `tooltip.trigger.commands_army`, `tooltip.trigger.commands_army.not`, `tooltip.trigger.commands_army.fail` | `commands_army = yes` | — |
 | 1350 | `has_ai_archetype` | dynasty | `archetype`: ambitious \| loyalist \| steward \| schemer \| acquisitive \| pious \| warrior \| reformer | `tooltip.trigger.has_ai_archetype`, `tooltip.trigger.has_ai_archetype.not`, `tooltip.trigger.has_ai_archetype.fail` | `has_ai_archetype = ambitious` | — |
 | 1351 | `has_ai_goal` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.has_ai_goal`, `tooltip.trigger.has_ai_goal.not`, `tooltip.trigger.has_ai_goal.fail` | `has_ai_goal = gain_office` | — |
 | 1354 | `is_ai_agent` | dynasty | — | `tooltip.trigger.is_ai_agent`, `tooltip.trigger.is_ai_agent.not`, `tooltip.trigger.is_ai_agent.fail` | `is_ai_agent = yes` | — |
 | 1357 | `ai_committed_to` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.ai_committed_to`, `tooltip.trigger.ai_committed_to.not`, `tooltip.trigger.ai_committed_to.fail` | `ai_committed_to = secure_line` | — |
 | 1358 | `ai_may_propose_to_player` | realm | — | `tooltip.trigger.ai_may_propose_to_player`, `tooltip.trigger.ai_may_propose_to_player.not`, `tooltip.trigger.ai_may_propose_to_player.fail` | `ai_may_propose_to_player = yes` | — |
 
-## Значения (53)
+## Значения (74)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -105,12 +109,33 @@
 | 1284 | `emperor_authority` | realm | — | `tooltip.trigger.emperor_authority`, `tooltip.trigger.emperor_authority.fail` | `emperor_authority < 40` | — |
 | 1285 | `stance` | dynasty | — | `tooltip.trigger.stance`, `tooltip.trigger.stance.fail` | `stance = 3` | — |
 | 1286 | `interregnum_days_left` | realm | — | `tooltip.trigger.interregnum_days_left`, `tooltip.trigger.interregnum_days_left.fail` | `interregnum_days_left <= 10` | — |
+| 1320 | `armies_in_province` | province | — | `tooltip.trigger.armies_in_province`, `tooltip.trigger.armies_in_province.fail` | `armies_in_province >= 2` | — |
+| 1321 | `troops_in_province` | province | `owner`: crown \| dynasty \| rebels \| any | `tooltip.trigger.troops_in_province`, `tooltip.trigger.troops_in_province.fail` | `troops_in_province = { owner = crown value >= 1000 }` | — |
+| 1323 | `rebel_strength` | province | — | `tooltip.trigger.rebel_strength`, `tooltip.trigger.rebel_strength.fail` | `rebel_strength >= 1000` | — |
+| 1324 | `fortress_level` | province | — | `tooltip.trigger.fortress_level`, `tooltip.trigger.fortress_level.fail` | `fortress_level >= 1` | — |
+| 1327 | `terrain` | province | — | `tooltip.trigger.terrain`, `tooltip.trigger.terrain.fail` | `terrain = 3` | — |
+| 1328 | `days_since_battle` | province | — | `tooltip.trigger.days_since_battle`, `tooltip.trigger.days_since_battle.fail` | `days_since_battle <= 30` | — |
+| 1329 | `dynasty_troops` | dynasty | — | `tooltip.trigger.dynasty_troops`, `tooltip.trigger.dynasty_troops.fail` | `dynasty_troops >= 1000` | — |
+| 1330 | `dynasty_armies` | dynasty | — | `tooltip.trigger.dynasty_armies`, `tooltip.trigger.dynasty_armies.fail` | `dynasty_armies >= 1` | — |
+| 1331 | `army_morale_min` | dynasty | — | `tooltip.trigger.army_morale_min`, `tooltip.trigger.army_morale_min.fail` | `army_morale_min >= 60` | — |
+| 1332 | `army_arrears` | dynasty | — | `tooltip.trigger.army_arrears`, `tooltip.trigger.army_arrears.fail` | `army_arrears >= 2` | — |
+| 1333 | `front_contingent` | dynasty | — | `tooltip.trigger.front_contingent`, `tooltip.trigger.front_contingent.fail` | `front_contingent >= 1000` | — |
+| 1334 | `manpower_reserve` | dynasty | — | `tooltip.trigger.manpower_reserve`, `tooltip.trigger.manpower_reserve.fail` | `manpower_reserve >= 1000` | — |
+| 1336 | `commander_army_size` | character | — | `tooltip.trigger.commander_army_size`, `tooltip.trigger.commander_army_size.fail` | `commander_army_size >= 1000` | — |
+| 1337 | `commander_victories` | character | — | `tooltip.trigger.commander_victories`, `tooltip.trigger.commander_victories.fail` | `commander_victories >= 1` | — |
+| 1338 | `front_state` | realm | — | `tooltip.trigger.front_state`, `tooltip.trigger.front_state.fail` | `front_state = 3` | — |
+| 1339 | `front_pressure` | realm | — | `tooltip.trigger.front_pressure`, `tooltip.trigger.front_pressure.fail` | `front_pressure >= 80` | — |
+| 1340 | `front_fatigue` | realm | — | `tooltip.trigger.front_fatigue`, `tooltip.trigger.front_fatigue.fail` | `front_fatigue >= 50` | — |
+| 1341 | `front_enemy` | realm | — | `tooltip.trigger.front_enemy`, `tooltip.trigger.front_enemy.fail` | `front_enemy >= 50` | — |
+| 1342 | `guard_size` | realm | — | `tooltip.trigger.guard_size`, `tooltip.trigger.guard_size.fail` | `guard_size >= 2000` | — |
+| 1343 | `guard_morale` | realm | — | `tooltip.trigger.guard_morale`, `tooltip.trigger.guard_morale.fail` | `guard_morale >= 70` | — |
+| 1344 | `crown_manpower` | realm | — | `tooltip.trigger.crown_manpower`, `tooltip.trigger.crown_manpower.fail` | `crown_manpower >= 1000` | — |
 | 1352 | `ai_goal_utility` | dynasty | вид: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.ai_goal_utility`, `tooltip.trigger.ai_goal_utility.fail` | `ai_goal_utility.gain_office >= 200` | — |
 | 1353 | `ai_tier` | dynasty | — | `tooltip.trigger.ai_tier`, `tooltip.trigger.ai_tier.fail` | `ai_tier = 1` | — |
 | 1355 | `ai_attention` | dynasty | — | `tooltip.trigger.ai_attention`, `tooltip.trigger.ai_attention.fail` | `ai_attention >= 3` | — |
 | 1356 | `ai_difficulty` | realm | — | `tooltip.trigger.ai_difficulty`, `tooltip.trigger.ai_difficulty.fail` | `ai_difficulty = 2` | — |
 
-## Эффекты (51)
+## Эффекты (61)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -161,6 +186,16 @@
 | 2366 | `press_claim` | character | `basis`: blood \| appointed \| marriage \| force | `tooltip.effect.press_claim` | `press_claim = blood` | — |
 | 2367 | `transfer_throne` | character | `to`: область character | `tooltip.effect.transfer_throne` | `transfer_throne = scope:candidate` | — |
 | 2368 | `designate_heir` | dynasty | `heir`: область character | `tooltip.effect.designate_heir` | `designate_heir = scope:son` | — |
+| 2410 | `spawn_insurgents` | province | `size`: число; `capture_fortress`: yes/no (необяз.) | `tooltip.effect.spawn_insurgents` | `spawn_insurgents = { size = 800 capture_fortress = yes }` | — |
+| 2411 | `raise_troops` | dynasty, realm | `province`: область province; `branch`: infantry \| cavalry \| artillery \| irregular; `count`: число; `tag`: regular \| levy \| guard | `tooltip.effect.raise_troops` | `raise_troops = { province = scope:estate branch = infantry count = 1000 tag = regular }` | — |
+| 2412 | `disband_troops` | province | `owner`: crown \| dynasty \| rebels \| any | `tooltip.effect.disband_troops` | `disband_troops = rebels` | — |
+| 2413 | `adjust_army_morale` | dynasty, province | `delta`: число | `tooltip.effect.adjust_army_morale` | `adjust_army_morale = 5` | — |
+| 2414 | `adjust_army_supply` | dynasty, province | `delta`: число | `tooltip.effect.adjust_army_supply` | `adjust_army_supply = -10` | — |
+| 2415 | `kill_troops` | dynasty, province | `fraction_pm`: число | `tooltip.effect.kill_troops` | `kill_troops = 50` | — |
+| 2416 | `set_front_state` | realm | `state`: peace \| tension \| war \| truce | `tooltip.effect.set_front_state` | `set_front_state = war` | — |
+| 2417 | `adjust_front_pressure` | realm | `delta`: число | `tooltip.effect.adjust_front_pressure` | `adjust_front_pressure = 4` | — |
+| 2418 | `adjust_front_enemy` | realm | `delta`: число | `tooltip.effect.adjust_front_enemy` | `adjust_front_enemy = -3` | — |
+| 2419 | `set_fortress` | province | `level`: число; `holder`: owner \| rebels; `garrison`: число; `stores`: число | `tooltip.effect.set_fortress` | `set_fortress = { level = 2 holder = owner garrison = 500 stores = 60 }` | — |
 | 2440 | `set_ai_tier` | dynasty | `tier`: число; `days`: число | `tooltip.effect.set_ai_tier` | `set_ai_tier = { tier = 1 days = 90 }` | — |
 | 2441 | `add_ai_goal_bias` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order; `value`: число; `days`: число | `tooltip.effect.add_ai_goal_bias` | `add_ai_goal_bias = { goal = gain_office value = 200 days = 180 }` | — |
 | 2442 | `set_ai_archetype` | dynasty | `archetype`: ambitious \| loyalist \| steward \| schemer \| acquisitive \| pious \| warrior \| reformer | `tooltip.effect.set_ai_archetype` | `set_ai_archetype = ambitious` | — |

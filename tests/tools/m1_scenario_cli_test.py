@@ -63,9 +63,9 @@ def write_keyed_map(directory):
     return output
 
 
-def expect_stale_content(data_dir, save, replay):
+def expect_stale_content(data_dir, save, replay, reason="content hash"):
     stale_save = run("--load", save, "--days", 0, data_dir=data_dir, exit_code=4)
-    assert "content hash" in stale_save.stderr, stale_save.stderr
+    assert reason in stale_save.stderr, stale_save.stderr
     stale_replay = run("--replay", replay, data_dir=data_dir, exit_code=1)
     assert "different scenario or M1 content" in stale_replay.stderr, stale_replay.stderr
 
@@ -118,7 +118,7 @@ def check_demo(root):
     expect_hash(old_run_hash, "--replay", old_replay)
 
 
-def regional_data(root):
+def civilian_data(root):
     # Recreate the previous profiles from their actual declarations. Their dormant
     # planner values can differ from the installed content without altering the match.
     legacy_data = root / "legacy-data"
@@ -128,6 +128,23 @@ def regional_data(root):
     changed_data = root / "changed-relations"
     shutil.copytree(data, changed_data)
     change_relations(changed_data)
+    military = original_m1 / "military.pd"
+    marker = 'scenario_war "m1" { front = war }'
+    text = military.read_text(encoding="utf-8")
+    assert text.count(marker) == 1
+    military.write_text(text.replace(marker, ""), encoding="utf-8")
+    return legacy_data, changed_data
+
+
+def check_civilian(root):
+    legacy_data, changed_data = civilian_data(root)
+    check_profile(root, "civilian", legacy_data, changed_data, "9e2b304f9a8ef183")
+
+
+def regional_data(root):
+    legacy_data, changed_data = civilian_data(root)
+    original_m1 = legacy_data / "scenarios" / "m1"
+
     for house in ("golitsyn", "sheremetev", "menshikov", "naryshkin", "tikhorechensky", "klyuchegorsky"):
         family = original_m1 / f"{house}.pd"
         baseline, marker, _ = family.read_text(encoding="utf-8").partition(f'scenario_branch "{house}"')
@@ -214,6 +231,18 @@ def check_maps(root):
         encoding="utf-8", errors="replace", capture_output=True, timeout=120,
     )
     assert inspect.returncode == 0 and inspect.stdout.strip() == saved_hash, inspect
+    inspected_copy = root / "inspected.psv"
+    copied = subprocess.run(
+        [*demo_load, "--days", "0", "--save", str(inspected_copy)],
+        encoding="utf-8", errors="replace", capture_output=True, timeout=120,
+    )
+    assert copied.returncode == 0 and copied.stdout.strip() == saved_hash, copied
+    # Inspection has no bound rules: retain the original checked metadata and payload exactly.
+    assert inspected_copy.read_bytes() == save.read_bytes()
+    expect_hash(run_hash, "--load", inspected_copy, "--days", run_days - save_days)
+    bound_copy = root / "bound.psv"
+    expect_hash(saved_hash, "--load", save, "--days", 0, "--save", bound_copy)
+    expect_hash(run_hash, "--load", bound_copy, "--days", run_days - save_days)
     wrong_scenario = subprocess.run(
         [*demo_load, "--days", "1"], encoding="utf-8", errors="replace", capture_output=True, timeout=120,
     )
@@ -263,6 +292,14 @@ def check_content(root):
     assert "crisis rules hash mismatch" in incompatible.stderr, incompatible.stderr
     crisis.write_text(original_crisis, encoding="utf-8")
 
+    # The military balance has its own save diagnostic and is part of replay identity.
+    army = changed_data / "balance" / "army.pd"
+    original_army = army.read_text(encoding="utf-8")
+    assert original_army.count("morale_winner = 5") == 1
+    army.write_text(original_army.replace("morale_winner = 5", "morale_winner = 4"), encoding="utf-8")
+    expect_stale_content(changed_data, save, replay, "army rules hash mismatch")
+    army.write_text(original_army, encoding="utf-8")
+
     # A change in relations also invalidates a recorded campaign, even before its first tick.
     change_relations(changed_data)
     changed = run("--seed", seed, "--days", 0, data_dir=changed_data)
@@ -270,7 +307,12 @@ def check_content(root):
     expect_stale_content(changed_data, save, replay)
 
 
-archives = {"archive_demo": check_demo, "archive_regional": check_regional, "archive_original": check_original}
+archives = {
+    "archive_demo": check_demo,
+    "archive_civilian": check_civilian,
+    "archive_regional": check_regional,
+    "archive_original": check_original,
+}
 checks = {"maps": check_maps, "campaign": check_campaign, **archives, "content": check_content}
 
 # Keep the original CLI group for developers, with the same isolation as the individual CTest entries.

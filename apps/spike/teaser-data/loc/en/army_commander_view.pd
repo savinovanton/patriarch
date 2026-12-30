@@ -1,0 +1,7 @@
+format_version = 1
+ui.army.commander.subtitle = "{role} · {age}"
+ui.army.commander.separator = " · "
+ui.army.commander.skill = "{name}: {value}"
+ui.army.commander.no_traits = "No known traits"
+ui.army.commander.honor = "{value} · {rank}"
+ui.army.commander.eligible = "Eligible to command this regiment"

@@ -15,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -155,6 +156,31 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     REQUIRE(legacy.simulation.has_value());
     CHECK(legacy.simulation->world().compute_hash() == initial_hash);
     CHECK(sim::summary_from_world(legacy.simulation->world()).crisis_hash == restored.summary->crisis_hash);
+    REQUIRE(restored.summary->army_hash != 0);
+    CHECK(campaign.session.matches_army_hash(restored.summary->army_hash));
+    CHECK_FALSE(campaign.session.matches_army_hash(0));
+    for (const std::uint64_t army_hash :
+         {std::uint64_t{0}, restored.summary->army_hash == 1 ? std::uint64_t{2} : std::uint64_t{1}}) {
+        CAPTURE(army_hash);
+        auto summary = *restored.summary;
+        summary.army_hash = army_hash;
+        const auto bytes = sim::serialize_save(world, running.pending_internal(), summary);
+        // The container reader keeps historic files loadable; the campaign enforces its active rules.
+        REQUIRE(sim::deserialize_save(bytes).has_value());
+        REQUIRE(sim::write_file_atomic(variant, bytes).has_value());
+        const auto army_mismatch = game::load_game(variant, campaign.session);
+        CHECK(army_mismatch.outcome == game::LoadOutcome::Incompatible);
+        CHECK(army_mismatch.reason == game::LoadReason::DifferentArmyRules);
+        CHECK_FALSE(army_mismatch.simulation.has_value());
+        catalog.refresh(dir.path());
+        REQUIRE(catalog.entries().size() == 1);
+        CHECK(catalog.entries().front().cls == game::SaveClass::ForeignArmyRules);
+        CHECK_FALSE(game::pick_continue_save(catalog.entries()).has_value());
+        const auto army_menu = game::menu_snapshot_from_catalog(catalog.entries(), test::ui_localizer());
+        REQUIRE(army_menu.saves.size() == 1);
+        CHECK_FALSE(army_menu.saves.front().can_load());
+        CHECK(army_menu.saves.front().unavailable_key() == "ui.menu.load.army_rules");
+    }
     CHECK(restored.summary->dynasty_key == start.house_id);
     CHECK(restored.summary->head_name == "Матвей Иванович Голицын");
     CHECK(restored.summary->head_age == 55);
@@ -195,27 +221,35 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
 }
 
-TEST_CASE("Campaign saves restore and list the three published M1 roster and earnings profiles") {
+TEST_CASE("Campaign saves restore and list the four published M1 military, roster and earnings profiles") {
     const test::TempDir dir("campaign_earnings_profiles");
     auto started = game::start_new_game(named_start(), kSeed, {.data_root = PATRIARCH_DATA_DIR});
     REQUIRE_MESSAGE(started.has_value(), (started ? "" : started.error().message));
     const auto& current = started.value().session;
     REQUIRE(current.legacy_campaign != nullptr);
-    const auto& middle = *current.legacy_campaign;
+    const auto& civilian = *current.legacy_campaign;
+    REQUIRE(civilian.legacy_campaign != nullptr);
+    const auto& middle = *civilian.legacy_campaign;
     REQUIRE(middle.legacy_campaign != nullptr);
     const auto& previous = *middle.legacy_campaign;
-    REQUIRE(current.content_hash != middle.content_hash);
+    REQUIRE(current.army != nullptr);
+    for (const auto* profile : std::array{&civilian, &middle, &previous}) {
+        REQUIRE(profile->army == nullptr);
+        CHECK(profile->matches_army_hash(0));
+        REQUIRE(current.content_hash != profile->content_hash);
+        REQUIRE(current.replay_id != profile->replay_id);
+        CHECK(current.previous_campaign_for(profile->replay_id, &content::SessionContent::replay_id).get() ==
+              profile);
+        CHECK(current.previous_campaign_for(profile->content_hash).get() == profile);
+    }
+    REQUIRE(civilian.content_hash != middle.content_hash);
+    REQUIRE(civilian.content_hash != previous.content_hash);
+    REQUIRE(civilian.replay_id != middle.replay_id);
+    REQUIRE(civilian.replay_id != previous.replay_id);
     REQUIRE(previous.content_hash != middle.content_hash);
-    CHECK(current.previous_campaign_for(middle.replay_id, &content::SessionContent::replay_id).get() ==
-          &middle);
-    CHECK(current.previous_campaign_for(previous.replay_id, &content::SessionContent::replay_id).get() ==
-          &previous);
-    CHECK(current.previous_campaign_for(middle.content_hash).get() == &middle);
+    REQUIRE(previous.replay_id != middle.replay_id);
     CHECK(current.previous_campaign_for(0) == nullptr);
-    REQUIRE(current.content_hash != previous.content_hash);
-    REQUIRE(current.replay_id != previous.replay_id);
     CHECK(previous.legacy_campaign == nullptr);
-    CHECK(current.previous_campaign_for(previous.content_hash).get() == &previous);
     CHECK(current.previous_campaign_for(current.content_hash) == nullptr);
 
     const auto write_save =
@@ -243,9 +277,13 @@ TEST_CASE("Campaign saves restore and list the three published M1 roster and ear
         CHECK(loaded.summary->content_hash == expected.content_hash);
         CHECK(simulation.world().economy().meta.rules_hash == expected.content_hash);
         CHECK(simulation.world().game().setup.scenario_key == content::kCampaignKey);
+        CHECK(simulation.world().army_enabled() == static_cast<bool>(expected.army));
+        CHECK(expected.matches_army_hash(loaded.summary->army_hash));
+        CHECK(simulation.world().army_rules_hash() == loaded.summary->army_hash);
+        CHECK((loaded.summary->army_hash != 0) == static_cast<bool>(expected.army));
     };
 
-    const auto historical_start = [&](const content::SessionContent& expected) {
+    const auto historical_start = [&](const content::SessionContent& expected, std::size_t living) {
         const auto choice = test::opening::choice("golitsyn");
         auto historic = content::prepare_campaign(PATRIARCH_DATA_DIR,
                                                   kSeed,
@@ -257,24 +295,37 @@ TEST_CASE("Campaign saves restore and list the three published M1 roster and ear
         REQUIRE_MESSAGE(historic.has_value(), (historic ? "" : historic.error().message));
         auto& start = historic.value();
         CHECK(start.session.content_hash == expected.content_hash);
-        CHECK(start.world.living().size() == 57);
+        CHECK(start.world.living().size() == living);
+        CHECK(start.world.army_enabled() == static_cast<bool>(expected.army));
         return content::launch_campaign(start.session, std::move(start.world), start.commands);
     };
     CHECK(started.value().simulation.world().living().size() == 103);
-    auto old_simulation = historical_start(previous);
-    auto intermediate = historical_start(middle);
+    const auto* north = started.value().simulation.world().find_front(sim::army::kNorthFront);
+    REQUIRE(north != nullptr);
+    CHECK(north->state == sim::army::FrontState::War);
+    auto old_simulation = historical_start(previous, 57);
+    auto intermediate = historical_start(middle, 57);
+    auto civilian_simulation = historical_start(civilian, 103);
     const auto pending = old_simulation.pending_internal();
     const auto current_path = dir.path() / "current.psv";
     const auto previous_path = dir.path() / "previous.psv";
     const auto middle_path = dir.path() / "regional.psv";
+    const auto civilian_path = dir.path() / "civilian.psv";
     write_save(current_path, started.value().simulation, 10);
     write_save(middle_path, intermediate, 15);
+    write_save(civilian_path, civilian_simulation, 17);
     write_save(previous_path, old_simulation, 20);
 
     const auto restored_current = game::load_game(current_path, current);
     check_profile(restored_current, current, 10);
     auto restored_middle = game::load_game(middle_path, current);
     check_profile(restored_middle, middle, 10);
+    auto restored_civilian = game::load_game(civilian_path, current);
+    check_profile(restored_civilian, civilian, 10);
+    CHECK(restored_civilian.simulation->world().living().size() == 103);
+    CHECK(restored_civilian.simulation->world().compute_hash() == civilian_simulation.world().compute_hash());
+    CHECK(std::ranges::equal(restored_civilian.simulation->pending_internal(),
+                             civilian_simulation.pending_internal()));
     CHECK(restored_current.simulation->world().living().size() == 103);
     CHECK(restored_middle.simulation->world().living().size() == 57);
     CHECK(restored_middle.simulation->world().compute_hash() == intermediate.world().compute_hash());
@@ -284,7 +335,7 @@ TEST_CASE("Campaign saves restore and list the three published M1 roster and ear
     CHECK(std::ranges::equal(restored_previous.simulation->pending_internal(), pending));
 
     game::MenuRestore catalog(dir.path(), current, started.value().simulation.world().provinces().size());
-    REQUIRE(catalog.entries().size() == 3);
+    REQUIRE(catalog.entries().size() == 4);
     for (const auto& entry : catalog.entries()) {
         CHECK(entry.cls == game::SaveClass::Compatible);
     }
@@ -292,6 +343,8 @@ TEST_CASE("Campaign saves restore and list the three published M1 roster and ear
     check_profile(game::continue_game(dir.path(), current), previous, 1000);
 
     // Saving a restored old game keeps its old identity and rules on the next restore.
+    write_save(civilian_path, *restored_civilian.simulation, 23);
+    check_profile(game::load_game(civilian_path, current), civilian, 10);
     write_save(middle_path, *restored_middle.simulation, 25);
     check_profile(game::load_game(middle_path, current), middle, 10);
     write_save(previous_path, *restored_previous.simulation, 30);
@@ -302,6 +355,7 @@ TEST_CASE("Campaign saves restore and list the three published M1 roster and ear
     // An approved header cannot make the other profile's body compatible.
     auto mismatched_summary = sim::summary_from_world(started.value().simulation.world());
     mismatched_summary.content_hash = previous.content_hash;
+    mismatched_summary.army_hash = 0;
     const auto mismatch = dir.path() / "mismatched.psv";
     REQUIRE(sim::write_file_atomic(mismatch,
                                    sim::serialize_save(started.value().simulation.world(),

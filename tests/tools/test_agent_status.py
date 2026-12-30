@@ -112,18 +112,36 @@ class ChecksTest(unittest.TestCase):
 
     def test_all_expected_jobs_from_one_run(self):
         rows = self.full_checks()
-        self.assertEqual(len(rows), 17)
+        self.assertEqual(len(rows), 21)
         self.assertEqual(self.pr_status(rows), 0)
         self.assertEqual(self.pr_status(rows, draft=True), 2)
         self.assertEqual(self.pr_status(rows[:-1] + [self.check_row(rows[-1]["name"], 8)]), 2)
 
-    def test_both_optimized_msvc_jobs_are_required_from_one_run(self):
-        for name in ("MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)"):
+    def test_optimized_msvc_jobs_are_required_from_one_run(self):
+        for name in ("MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
+                     "MSVC relwithdebinfo (logic 1/2)", "MSVC relwithdebinfo (logic 2/2)"):
             with self.subTest(name=name):
                 self.assertIn(name, agent_status.CI_JOBS)
                 remaining = [row for row in self.full_checks() if row["name"] != name]
                 self.assertEqual(self.pr_status(remaining), 2)
                 self.assertEqual(self.pr_status(remaining + [self.check_row(name, 8)]), 2)
+
+    def test_four_asan_shards_are_required(self):
+        asan_jobs = {name for name in agent_status.CI_JOBS if name.startswith("MSVC AddressSanitizer")}
+        self.assertEqual(asan_jobs, {
+            "MSVC AddressSanitizer (shard 1/4)",
+            "MSVC AddressSanitizer (shard 2/4)",
+            "MSVC AddressSanitizer (shard 3/4)",
+            "MSVC AddressSanitizer (shard 4/4)",
+        })
+        remaining = [row for row in self.full_checks() if row["name"] not in asan_jobs]
+        old_shards = [self.check_row(f"MSVC AddressSanitizer (shard {shard}/2)") for shard in (1, 2)]
+        self.assertEqual(self.pr_status(remaining + old_shards), 2)
+        old_shards = [self.check_row(f"MSVC AddressSanitizer (shard {shard}/3)") for shard in (1, 2, 3)]
+        self.assertEqual(self.pr_status(remaining + old_shards), 2)
+        missing_third = [row for row in self.full_checks()
+                         if row["name"] != "MSVC AddressSanitizer (shard 3/4)"]
+        self.assertEqual(self.pr_status(missing_third), 2)
 
     def test_debug_msvc_aggregate_and_shards_are_required_from_one_run(self):
         for name in ("MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)"):

@@ -1,4 +1,5 @@
 #include "pat/sim/save.hpp"
+#include "pat/stress/army_bench.hpp"
 #include "pat/stress/dataset.hpp"
 #include "pat/stress/economy_bench.hpp"
 #include "pat/stress/economy_generator.hpp"
@@ -38,11 +39,14 @@ constexpr const char* kUsage = R"(Usage: stressgen --output FILE [options]
                                  world: synthetic sets of 110, 500 and 550 events, a realistic and a
                                  dense stream of commands, the index against the full scan; --bench-days
                                  sets the days (default 365). JSON on stdout.
+  --army-bench                   Measure the real daily army systems on a controlled ordinary load;
+                                 --armies 30..300 divisible by 3 (default 300), --bench-days 1..14
+                                 (default 14), --seed N. No other workload options. JSON on stdout.
   --help                         Show this help
 
 Counts override the profile regardless of argument order. Both --name N and --name=N work.
 Writes an E1 PSV1 save and FILE.psl with the synthetic workload, then a JSON summary to stdout.
-Timings of --bench mean something only in a Release build.
+Timings of benchmarks mean something only in an optimized build.
 )";
 
 int fail(const std::string& message) {
@@ -59,6 +63,8 @@ int main(int argc, char** argv) {
     bool economy = false;
     bool bench = false;
     bool events_bench = false;
+    bool army_bench = false;
+    bool explicit_profile = false;
     std::vector<std::pair<std::string_view, std::string_view>> flags;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
@@ -68,11 +74,14 @@ int main(int argc, char** argv) {
         }
         const auto equals = arg.find('=');
         const auto name = arg.substr(0, equals);
-        if (name == "--economy" || name == "--bench" || name == "--events-bench") {
+        if (name == "--economy" || name == "--bench" || name == "--events-bench" || name == "--army-bench") {
             if (equals != std::string_view::npos) {
                 return fail(std::string(name) + " takes no value");
             }
-            (name == "--economy" ? economy : name == "--bench" ? bench : events_bench) = true;
+            (name == "--economy"        ? economy
+             : name == "--bench"        ? bench
+             : name == "--events-bench" ? events_bench
+                                        : army_bench) = true;
             continue;
         }
         if (name != "--profile" && name != "--output" && name != "--seed" && name != "--provinces" &&
@@ -93,6 +102,7 @@ int main(int argc, char** argv) {
         }
         if (name == "--profile") {
             profile = value;
+            explicit_profile = true;
         } else if (name == "--output") {
             output = value;
         } else {
@@ -106,7 +116,14 @@ int main(int argc, char** argv) {
     auto config = preset.value();
     config.economy.enabled = economy || bench;
     stress::EconomyBenchOptions bench_options;
+    stress::ArmyBenchOptions army_options;
+    if (army_bench && (economy || bench || events_bench || explicit_profile || !output.empty())) {
+        return fail("--army-bench accepts only --armies, --bench-days and --seed");
+    }
     for (const auto& [name, text] : flags) {
+        if (army_bench && name != "--armies" && name != "--bench-days" && name != "--seed") {
+            return fail("--army-bench accepts only --armies, --bench-days and --seed");
+        }
         const auto parsed = pat::tools::parse_u64(text);
         if (!parsed) {
             return fail(std::string(name) + " requires an unsigned integer");
@@ -114,6 +131,7 @@ int main(int argc, char** argv) {
         const std::uint64_t value = *parsed;
         if (name == "--seed") {
             config.world.seed = value;
+            army_options.seed = value;
             continue;
         }
         if (value > std::numeric_limits<std::uint32_t>::max()) {
@@ -130,6 +148,7 @@ int main(int argc, char** argv) {
             config.world.archived = count;
         } else if (name == "--armies") {
             config.armies = count;
+            army_options.armies = count;
         } else if (name == "--schemes") {
             config.schemes = count;
         } else if (name == "--contracts") {
@@ -144,7 +163,16 @@ int main(int argc, char** argv) {
             bench_options.heavy_repeats = count;
         } else if (name == "--bench-days") {
             bench_options.days = count;
+            army_options.days = count;
         }
+    }
+    if (army_bench) {
+        const auto report = stress::run_army_bench(army_options);
+        if (!report) {
+            return fail(report.error().message);
+        }
+        std::printf("%s\n", report.value().c_str());
+        return 0;
     }
     if (events_bench) {
         stress::EventsBenchOptions events_options;

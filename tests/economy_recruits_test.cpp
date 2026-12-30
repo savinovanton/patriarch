@@ -531,6 +531,86 @@ TEST_CASE("ECO-A2: a stronger conscription lowers the potential, the peasants, t
     CHECK(mood_raw(h, 0, Group::Townsfolk) < mood_raw(s, 0, Group::Townsfolk));
 }
 
+TEST_CASE("take_population removes only recruit groups without an owner, pool or reserve") {
+    World world = make_world(1);
+    const ProvinceId province(0);
+    REQUIRE(world.set_province_owner_kind(province, OwnerKind::Church));
+    REQUIRE(world.set_group_size(province, Group::Nobility, 13) == 13);
+    REQUIRE(world.set_group_size(province, Group::Clergy, 17) == 17);
+    REQUIRE(world.set_group_size(province, Group::Natives, 19) == 19);
+    REQUIRE(pool(world, 0) == 0);
+    REQUIRE(reserve(world, 0) == 0);
+
+    // The fractional remainder goes to townsfolk first, exactly as in conscription.
+    CHECK(world.take_population(province, 7) == 7);
+    CHECK(size_of(world, 0, Group::Peasants) == 7995);
+    CHECK(size_of(world, 0, Group::Townsfolk) == 1498);
+    CHECK(size_of(world, 0, Group::Cossacks) == 500);
+    CHECK(size_of(world, 0, Group::Nobility) == 13);
+    CHECK(size_of(world, 0, Group::Clergy) == 17);
+    CHECK(size_of(world, 0, Group::Natives) == 19);
+    CHECK(world.population_persons(province) == 10'042);
+    CHECK(world.provinces().population[0] == Fixed32::from_ratio(10'042, 1000));
+    CHECK(pool(world, 0) == 0);
+    CHECK(reserve(world, 0) == 0);
+    CHECK(world.army().meta.crown_manpower == 0);
+
+    const auto unchanged = world.compute_hash();
+    CHECK(world.take_population(province, 0) == 0);
+    CHECK(world.take_population(ProvinceId(77), 5) == 0);
+    CHECK(world.take_population(ProvinceId(), 5) == 0);
+    CHECK(world.compute_hash() == unchanged);
+
+    world.economy_columns_mut().recruit_pool[0] = 50;
+    world.economy_columns_mut().manpower_reserve[0] = 123;
+    CHECK(world.take_population(province, 0xFFFFFFFFU) == 9993);
+    CHECK(world.population_persons(province) == 49);
+    CHECK(size_of(world, 0, Group::Nobility) == 13);
+    CHECK(size_of(world, 0, Group::Clergy) == 17);
+    CHECK(size_of(world, 0, Group::Natives) == 19);
+    CHECK(pool(world, 0) == 50);
+    CHECK(reserve(world, 0) == 123);
+    CHECK(world.take_population(province, 1) == 0);
+
+    World none(Date::from_ymd(1703, 1, 1), 1);
+    const auto empty_hash = none.compute_hash();
+    CHECK(none.take_population(ProvinceId(0), 5) == 0);
+    CHECK(none.compute_hash() == empty_hash);
+}
+
+TEST_CASE("direct conscription caps population debit at available manpower room") {
+    World world = make_world(1);
+    world.economy_columns_mut().recruit_pool[0] = 100;
+    world.economy_columns_mut().manpower_reserve[0] = 0xFFFFFFFFU - 7;
+    CHECK(world.conscript_recruits(ProvinceId(0), 100) == 7);
+    CHECK(pool(world, 0) == 93);
+    CHECK(reserve(world, 0) == 0xFFFFFFFFU);
+    CHECK(size_of(world, 0, Group::Peasants) == 7995);
+    CHECK(size_of(world, 0, Group::Townsfolk) == 1498);
+    CHECK(size_of(world, 0, Group::Cossacks) == 500);
+    CHECK(world.conscript_recruits(ProvinceId(0), 100) == 0);
+    CHECK(world.population_persons(ProvinceId(0)) == 9993);
+    CHECK(pool(world, 0) == 93);
+}
+
+TEST_CASE("crown conscription uses the same population split and caps before debit") {
+    World world = make_world(1, Date::from_ymd(1702, 12, 31), true);
+    REQUIRE(world.enable_dynasty_mode());
+    REQUIRE(world.enable_army(ProvinceId(0)));
+    world.economy_columns_mut().recruit_pool[0] = 100;
+    REQUIRE(world.add_manpower({army::OwnerKind::Crown, {}}, 0xFFFFFFFFU - 7) == 0xFFFFFFFFU - 7);
+    CHECK(world.conscript_recruits(ProvinceId(0), 100) == 7);
+    CHECK(pool(world, 0) == 93);
+    CHECK(world.army().meta.crown_manpower == 0xFFFFFFFFU);
+    CHECK(reserve(world, 0) == 0);
+    CHECK(size_of(world, 0, Group::Peasants) == 7995);
+    CHECK(size_of(world, 0, Group::Townsfolk) == 1498);
+    CHECK(size_of(world, 0, Group::Cossacks) == 500);
+    CHECK(world.conscript_recruits(ProvinceId(0), 100) == 0);
+    CHECK(world.population_persons(ProvinceId(0)) == 9993);
+    CHECK(pool(world, 0) == 93);
+}
+
 TEST_CASE("conscription never takes more than the potential, whatever the pool holds") {
     World world = make_world(1);
     world.economy_columns_mut().recruit_pool[0] = 400;

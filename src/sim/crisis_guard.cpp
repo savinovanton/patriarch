@@ -1,4 +1,6 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/army/guard_source.hpp"
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/crisis/emperor.hpp"
@@ -40,10 +42,16 @@ std::int32_t calculate_guard_control(const World& world,
                                      const CourtRules& court,
                                      const CrisisRules& rules,
                                      std::int32_t shift_x100,
-                                     economy::Breakdown* explanation) {
+                                     economy::Breakdown* explanation,
+                                     const army::ArmyRules* military) {
     const auto& balance = rules.balance;
     const auto base = balance.guard_base * 100;
-    const auto pay = world.treasury(economy::AccountRef::crown()) < 0 ? balance.guard_unpaid * 100 : 0;
+    army::GuardTerms garrison;
+    if (world.army_enabled()) {
+        garrison = army::guard_terms(army::rules_or_defaults(military), army::summarize_guard(world));
+    } else if (world.treasury(economy::AccountRef::crown()) < 0) {
+        garrison.pay_x100 = balance.guard_unpaid * 100;
+    }
 
     std::int32_t seats_x1000 = 0;
     if (const auto* colonel = capital_guard_office(court)) {
@@ -56,7 +64,7 @@ std::int32_t calculate_guard_control(const World& world,
         }
     }
     // Preserve fractional seat contributions until the total is stored in hundredths.
-    const auto total_x1000 = (std::int64_t{base} + pay + shift_x100) * 10 + seats_x1000;
+    const auto total_x1000 = (std::int64_t{base} + garrison.total_x100() + shift_x100) * 10 + seats_x1000;
     const auto value =
         static_cast<std::int32_t>(std::clamp<std::int64_t>(total_x1000 / 10, 0, kMaxPointsX100));
     if (explanation != nullptr) {
@@ -65,7 +73,11 @@ std::int32_t calculate_guard_control(const World& world,
         explanation->add_term(economy::kRootNode,
                               16412,
                               std::int64_t{seats_x1000} * core::Fixed32::one_raw / economy::kPermilleOne);
-        explanation->add_term(economy::kRootNode, 16413, points_raw(pay));
+        if (world.army_enabled()) {
+            explanation->add_term(economy::kRootNode, 16416, points_raw(garrison.size_x100));
+            explanation->add_term(economy::kRootNode, 16417, points_raw(garrison.morale_x100));
+        }
+        explanation->add_term(economy::kRootNode, 16413, points_raw(garrison.pay_x100));
         explanation->add_term(economy::kRootNode, 16414, points_raw(shift_x100));
         explanation->add_remainder(economy::kRootNode, 16415);
     }
@@ -76,22 +88,25 @@ cmd::SetGuardControl adjust_guard_control(const World& world,
                                           const CourtRules& court,
                                           const CrisisRules& rules,
                                           std::int32_t delta_x100,
-                                          std::span<const Command> earlier) {
+                                          std::span<const Command> earlier,
+                                          const army::ArmyRules* military) {
     const auto previous = projected_guard_control(world, earlier);
     const auto sum = std::int64_t{previous.shift_x100} + delta_x100;
     const auto shift =
         static_cast<std::int32_t>(std::clamp<std::int64_t>(sum, -kMaxPointsX100, kMaxPointsX100));
-    return {calculate_guard_control(world, court, rules, shift), shift, GuardControl::kShift};
+    return {
+        calculate_guard_control(world, court, rules, shift, nullptr, military), shift, GuardControl::kShift};
 }
 
 std::optional<cmd::SetGuardControl> monthly_guard_control(const World& world,
                                                           const CourtRules& court,
                                                           const CrisisRules& rules,
-                                                          std::span<const Command> earlier) {
+                                                          std::span<const Command> earlier,
+                                                          const army::ArmyRules* military) {
     const auto previous = projected_guard_control(world, earlier);
     const auto decay = rules.balance.guard_shift_decay * 100;
     const auto shift = previous.shift_x100 - std::clamp(previous.shift_x100, -decay, decay);
-    const auto value = calculate_guard_control(world, court, rules, shift);
+    const auto value = calculate_guard_control(world, court, rules, shift, nullptr, military);
     if (shift == previous.shift_x100 && value == previous.value_x100) {
         return std::nullopt;
     }
@@ -109,7 +124,9 @@ validate_realm_command(const World& world, DynastyId actor, const cmd::SetGuardC
     }
     if (command.value_x100 < 0 || command.value_x100 > kMaxPointsX100 ||
         command.shift_x100 < -kMaxPointsX100 || command.shift_x100 > kMaxPointsX100 ||
-        (command.reason != GuardControl::kMonthly && command.reason != GuardControl::kShift)) {
+        (command.reason != GuardControl::kMonthly && command.reason != GuardControl::kShift &&
+         !(world.army_enabled() &&
+           (command.reason == GuardControl::kUnreliable || command.reason == GuardControl::kDestroyed)))) {
         return Result::err({Rejection::InvalidArgument, "invalid guard control"});
     }
     return Result::ok();

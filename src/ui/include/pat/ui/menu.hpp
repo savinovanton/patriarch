@@ -81,15 +81,18 @@ struct MenuSave {
     bool corrupt = false;
     bool foreign_content = false;
     bool foreign_crisis_rules = false;
+    bool foreign_army_rules = false;
 
     [[nodiscard]] bool can_load() const {
-        return compatible && !corrupt && !foreign_content && !foreign_crisis_rules;
+        return compatible && !corrupt && !foreign_content && !foreign_crisis_rules && !foreign_army_rules;
     }
     [[nodiscard]] std::string_view unavailable_key() const {
         if (corrupt)
             return "ui.menu.load.corrupt";
         if (foreign_crisis_rules)
             return "ui.menu.load.crisis_rules";
+        if (foreign_army_rules)
+            return "ui.menu.load.army_rules";
         return foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer";
     }
 };

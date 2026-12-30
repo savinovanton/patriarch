@@ -320,6 +320,11 @@ void lint_events(const data::ContentRegistry& registry,
                          entry.pos,
                          Severity::Warning);
                 }
+                if ((entry.key == "spawn_insurgents" || entry.key == "set_front_state") && !event.anchor) {
+                    emit("EL226",
+                         std::format("{} is only available in a historical anchor", entry.key),
+                         entry.pos);
+                }
                 if (entry.key == "die") {
                     const auto* cause = entry.value.kind == data::ValueKind::Block
                                             ? entry_value(entry.value, "cause")

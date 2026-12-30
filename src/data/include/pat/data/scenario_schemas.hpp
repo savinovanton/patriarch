@@ -14,6 +14,7 @@ inline constexpr std::string_view kScenarioBranchKind = "scenario_branch";
 inline constexpr std::string_view kScenarioGoalPresetKind = "goal";
 inline constexpr std::string_view kScenarioCrisisKind = "scenario_crisis";
 inline constexpr std::string_view kScenarioRevenueKind = "scenario_revenue";
+inline constexpr std::string_view kScenarioWarKind = "scenario_war";
 inline constexpr std::string_view kOfficeAssignKind = "office_assign";
 inline constexpr std::string_view kOfficeSeatKind = "office_seat";
 inline constexpr std::string_view kScenarioDirectory = "scenarios/";

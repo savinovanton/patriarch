@@ -1,0 +1,12 @@
+format_version = 1
+
+army.front.pressure = "Front pressure"
+army.front.aggression = "Aggression"
+army.front.noise = "Noise"
+army.front.defence = "Defence"
+army.front.decay = "Decay"
+army.front.clamp = "Pressure limit"
+army.front.fatigue = "Fatigue"
+army.front.target = "Target fatigue"
+army.front.fatigue_pressure = "Front pressure"
+army.front.fatigue_losses = "Losses from fatigue"

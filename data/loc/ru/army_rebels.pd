@@ -1,0 +1,5 @@
+format_version = 1
+
+army.rebels.size = "Численность повстанцев"
+army.rebels.share = "Доля повстанцев"
+army.rebels.population = "Население"

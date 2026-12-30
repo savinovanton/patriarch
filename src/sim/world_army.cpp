@@ -13,10 +13,13 @@
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,7 +32,9 @@ namespace {
 using detail::append_ring;
 using detail::enum_in;
 using detail::erase_row;
+using detail::erase_sorted;
 using detail::find_row;
+using detail::insert_sorted;
 using detail::kMaxCounter;
 using detail::ordered_unique;
 using detail::replace_row;
@@ -60,6 +65,27 @@ const army::Siege* siege_led_by(const army::State& s, army::ArmyId id) {
 /// Same place and same side: the derived indexes do not change.
 bool same_place(const army::Army& a, const army::Army& b) {
     return a.pos_kind == b.pos_kind && a.province == b.province && a.side() == b.side();
+}
+
+/// Refresh only the changed province after its membership and the army row have been updated.
+void refresh_contested(army::Indexes& index, const army::State& state, ProvinceId province) {
+    auto it = std::ranges::lower_bound(index.by_province, std::pair{province, army::ArmyId{0}});
+    bool contested = false;
+    if (it != index.by_province.end() && it->first == province) {
+        const auto side = find_row(state.armies, it->second, &army::Army::id)->side();
+        for (++it; it != index.by_province.end() && it->first == province; ++it) {
+            if (army::hostile(side, find_row(state.armies, it->second, &army::Army::id)->side())) {
+                contested = true;
+                break;
+            }
+        }
+    }
+    // Replace rather than append so a province with several arrivals is never duplicated.
+    if (contested) {
+        replace_row(index.contested, province, std::identity{});
+    } else {
+        erase_sorted(index.contested, province);
+    }
 }
 
 army::Indexes build_indexes(const army::State& s) {
@@ -247,7 +273,8 @@ const char* World::siege_problem(const army::Siege& r) const {
          (!is_sane_date(r.last_week) || r.last_week < r.started || r.last_week > today()))) {
         return "A-9: bad siege dates";
     }
-    if (!enum_in(r.stage, 1, army::kLastSiegeStage) || r.assault_ordered > 1) {
+    if (!enum_in(r.stage, 1, army::kLastSiegeStage) || r.assault_ordered > army::Siege::kAssaultRepulsed ||
+        (r.assault_ordered == army::Siege::kAssaultRepulsed && r.last_week == kNoDate)) {
         return "A-9: bad siege stage";
     }
     const army::Fortress* fortress = find_fortress(r.province);
@@ -424,10 +451,30 @@ const army::Army* World::find_army(army::ArmyId id) const {
 
 void World::store_army(const army::Army& row) {
     const army::Army* old = find_army(row.id);
-    const bool reindex = old == nullptr || !same_place(*old, row);
+    if (old != nullptr && same_place(*old, row)) {
+        replace_row(army_.armies, row, &army::Army::id);
+        return;
+    }
+    ProvinceId departed;
+    if (old != nullptr) {
+        if (old->pos_kind == army::PosKind::InProvince) {
+            departed = old->province;
+            erase_sorted(army_index_.by_province, std::pair{old->province, old->id});
+        } else if (old->pos_kind == army::PosKind::OnEdge) {
+            erase_sorted(army_index_.moving, old->id);
+        }
+    }
     replace_row(army_.armies, row, &army::Army::id);
-    if (reindex) {
-        rebuild_army_indexes();
+    if (row.pos_kind == army::PosKind::InProvince) {
+        insert_sorted(army_index_.by_province, std::pair{row.province, row.id});
+    } else if (row.pos_kind == army::PosKind::OnEdge) {
+        insert_sorted(army_index_.moving, row.id);
+    }
+    if (departed.valid()) {
+        refresh_contested(army_index_, army_, departed);
+    }
+    if (row.pos_kind == army::PosKind::InProvince && row.province != departed) {
+        refresh_contested(army_index_, army_, row.province);
     }
 }
 
@@ -436,6 +483,8 @@ std::optional<army::ArmyId> World::create_army(army::Army row) {
         army_.meta.next_army_id == kMaxCounter) {
         return std::nullopt;
     }
+    if (row.owner_kind == army::OwnerKind::Rebels && !can_reserve_fortresses(std::span(&row.home, 1)))
+        return std::nullopt;
     row.id = army_.meta.next_army_id;
     if ((row.commander.valid() && !is_alive(row.commander)) || army_problem(row) != nullptr ||
         army_led_by(army_, row.commander, row.id) != nullptr) {
@@ -589,11 +638,35 @@ const army::Orders* World::find_army_orders(army::ArmyId id) const {
 
 // ---- fortresses and sieges -------------------------------------------------------------------------------
 
+bool World::can_reserve_fortresses(std::span<const ProvinceId> provinces, std::size_t pending) const {
+    // The obvious upper bound avoids any scan in a small world.
+    if (pending > army::kMaxFortresses || army_.fortresses.size() > army::kMaxFortresses - pending)
+        return false;
+    const auto remaining = army::kMaxFortresses - pending - army_.fortresses.size();
+    if (army_.armies.size() + provinces.size() <= remaining)
+        return true;
+    std::array<ProvinceId, army::kMaxFortresses> missing{};
+    std::size_t count = 0;
+    const auto reserve = [&](ProvinceId province) {
+        const auto used = std::span(missing).first(count);
+        if (find_fortress(province) || std::ranges::find(used, province) != used.end())
+            return true;
+        if (count == remaining)
+            return false;
+        missing[count++] = province;
+        return true;
+    };
+    for (const auto& unit : army_.armies)
+        if (unit.owner_kind == army::OwnerKind::Rebels && !reserve(unit.home))
+            return false;
+    return std::ranges::all_of(provinces, reserve);
+}
+
 bool World::set_fortress(const army::Fortress& row) {
     if (!army_tables_writable() || fortress_problem(row) != nullptr) {
         return false;
     }
-    if (find_fortress(row.province) == nullptr && army_.fortresses.size() >= army::kMaxFortresses) {
+    if (!find_fortress(row.province) && !can_reserve_fortresses(std::span(&row.province, 1))) {
         return false;
     }
     if (find_siege_at(row.province) != nullptr && row.holder != army::FortHolder::Rebels) {
@@ -637,7 +710,16 @@ bool World::update_siege(const army::Siege& row) {
 }
 
 bool World::remove_siege(army::SiegeId id) {
-    return army_tables_writable() && erase_row(army_.sieges, id, &army::Siege::id);
+    const auto* siege = find_siege(id);
+    if (!army_tables_writable() || !siege)
+        return false;
+    const auto province = siege->province;
+    // A relief battle, dissolution or the expiry of a levy can end an investment before its
+    // weekly slot. Release every participant, including supporting units that did not fight.
+    std::erase_if(army_.orders, [province](const army::Orders& row) {
+        return row.count && row.items[0].kind == army::OrderKind::Siege && row.items[0].target == province;
+    });
+    return erase_row(army_.sieges, id, &army::Siege::id);
 }
 
 const army::Siege* World::find_siege(army::SiegeId id) const {
@@ -690,7 +772,59 @@ std::optional<army::ReportSeq> World::append_battle_report(army::BattleReport ro
     if (!army_tables_writable() || battle_report_problem(row) != nullptr) {
         return std::nullopt;
     }
-    return append_ring(army_.battle_log, army::kBattleLogRing, army_.meta.next_report_seq, row);
+    const auto seq = append_ring(army_.battle_log, army::kBattleLogRing, army_.meta.next_report_seq, row);
+    if (seq)
+        record_commander_wounds(row);
+    return seq;
+}
+
+namespace {
+Date recovery_date(const army::BattleReport& report) {
+    // Migrations see untrusted rows before the structural invariant pass.
+    return is_sane_date(report.date) ? report.date + army::kCommanderRecoveryDays : kNoDate;
+}
+}  // namespace
+
+void World::record_commander_wounds(const army::BattleReport& report) {
+    const auto until = recovery_date(report);
+    if (until <= today())
+        return;
+    auto& rows = army_.wounds;
+    for (const auto& side : report.sides) {
+        if (side.fate != army::CommanderFate::Wounded || !side.commander.valid())
+            continue;
+        const auto at = std::ranges::lower_bound(rows, side.commander, {}, &army::CommanderWound::commander);
+        if (at == rows.end() || at->commander != side.commander)
+            rows.insert(at, army::CommanderWound{side.commander, until});
+        else
+            at->until = std::max(at->until, until);
+    }
+}
+
+void World::expire_commander_wounds() noexcept {
+    const auto date = today();
+    std::erase_if(army_.wounds, [date](const auto& row) { return row.until <= date; });
+}
+
+bool World::commander_recovering(CharacterId person) const {
+    const auto* wound = find_row(army_.wounds, person, &army::CommanderWound::commander);
+    return wound && wound->until > today();
+}
+
+bool World::wounds_require_hash() const {
+    // The old battle log hash already covers any deadline reproducible from its rows.
+    // Once a decisive report leaves the ring, include the independent list as well.
+    for (const auto& wound : army_.wounds) {
+        if (std::ranges::none_of(army_.battle_log, [&](const auto& report) {
+                return recovery_date(report) == wound.until &&
+                       std::ranges::any_of(report.sides, [&](const auto& side) {
+                           return side.commander == wound.commander &&
+                                  side.fate == army::CommanderFate::Wounded;
+                       });
+            }))
+            return true;
+    }
+    return false;
 }
 
 void World::rebuild_army_indexes() {
@@ -731,7 +865,8 @@ void World::check_army_tables(std::vector<std::string>& bad) const {
         !ordered_unique(s.fortresses, &army::Fortress::province) ||
         !ordered_unique(s.sieges, &army::Siege::id) || !ordered_unique(s.fronts, &army::Front::front) ||
         !ordered_unique(s.contributions, &army::FrontContribution::key) ||
-        !ordered_unique(s.battle_log, &army::BattleReport::seq)) {
+        !ordered_unique(s.battle_log, &army::BattleReport::seq) ||
+        !ordered_unique(s.wounds, &army::CommanderWound::commander)) {
         fail("A-12: army table keys are not unique and ordered");
         return;  // the lookups below require ordered tables
     }
@@ -813,10 +948,27 @@ void World::check_army_tables(std::vector<std::string>& bad) const {
         }
     }
 
+    // The recovery table can outlive a report, but cannot contradict a visible wound.
+    for (const auto& wound : s.wounds) {
+        if (!exists(wound.commander) || wound.until <= today() ||
+            wound.until > today() + army::kCommanderRecoveryDays)
+            fail("A-12: invalid commander recovery date or person");
+    }
     // The ring of battle reports.
     for (const army::BattleReport& r : s.battle_log) {
         if (const char* problem = battle_report_problem(r)) {
             fail(problem);
+            continue;
+        }
+        const auto until = recovery_date(r);
+        if (until > today()) {
+            for (const auto& side : r.sides) {
+                if (side.fate == army::CommanderFate::Wounded) {
+                    const auto* row = find_row(s.wounds, side.commander, &army::CommanderWound::commander);
+                    if (!row || row->until < until)
+                        fail("A-12: missing recovery for a wounded commander");
+                }
+            }
         }
     }
 

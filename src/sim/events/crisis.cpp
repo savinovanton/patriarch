@@ -29,16 +29,6 @@ TriggerResult test(bool ok) {
     return {ok ? Word{1} : Word{0}, true};
 }
 
-std::optional<std::int32_t> point_delta(std::span<const Word> args, std::size_t at) {
-    if (at >= args.size())
-        return {};
-    const auto value = fixed_from_word(args[at]);
-    constexpr auto max = core::Fixed64::from_int(crisis::kMaxPointsX100 / 100);
-    if (value < -max || value > max)
-        return {};
-    return static_cast<std::int32_t>(economy::roubles_to_kopecks(value));
-}
-
 }  // namespace
 
 std::optional<TriggerResult>
@@ -164,7 +154,8 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
             const auto shift = point_delta(args, 0);
             if (!shift || !context.court || !context.crisis)
                 return EffectStatus::BadArgument;
-            return issue(crisis::adjust_guard_control(world, *context.court, *context.crisis, *shift, out));
+            return issue(crisis::adjust_guard_control(
+                world, *context.court, *context.crisis, *shift, out, context.army));
         }
         if (args.size() < 2)
             return EffectStatus::BadArgument;

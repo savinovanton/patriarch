@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/commands.hpp"
 #include "pat/sim/army/commands.hpp"
+#include "pat/sim/army/guard_source.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -27,6 +28,7 @@
 #include "pat/sim/economy/recruits.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/founding.hpp"
@@ -55,6 +57,8 @@
 #include <concepts>
 #include <limits>
 #include <optional>
+
+#include "army/rebel_changes.hpp"
 
 namespace pat::sim {
 
@@ -1207,7 +1211,107 @@ std::array<bool, ai::kLastGoalKind + 1> current_ai_goals(const World& world, Dyn
 }
 
 struct Applier {
-    void operator()(const army::ArmyCommand auto& c) const { army::apply_command(world, c, content); }
+    void operator()(const army::ArmyCommand auto& c) const {
+        using T = std::decay_t<decltype(c)>;
+        if constexpr (std::same_as<T, cmd::SetFrontState>) {
+            if (command_changes && c.kind == cmd::FrontStep::State) {
+                if (const auto* row = world.find_front(c.front); row && c.state != row->state)
+                    record(FrontStateChange{0, static_cast<std::uint8_t>(row->state)},
+                           &CommandChanges::front_state_changes);
+            }
+        }
+        // Only accepted operations capable of breaking the garrison need its previous state.
+        // A march, a merger or a failed order can never produce a political shock.
+        std::optional<army::GuardSummary> guard;
+        bool lost_battle = false;
+        if constexpr (std::same_as<T, cmd::ApplyArmyAttrition> || std::same_as<T, cmd::DisbandArmy> ||
+                      std::same_as<T, cmd::ResolveBattle> || std::same_as<T, cmd::AdvanceSiege>) {
+            if (command_changes && world.crisis().realm.enabled && world.army().meta.capital.valid()) {
+                const auto capital = world.army().meta.capital;
+                bool at_capital = false;
+                if constexpr (std::same_as<T, cmd::ResolveBattle>) {
+                    at_capital = c.report && c.report->province == capital;
+                    if (at_capital) {
+                        const auto loser = c.report->sides[c.report->winner_side == 0 ? 1 : 0].army;
+                        const auto* unit = world.find_army(loser);
+                        lost_battle = unit && army::is_capital_guard(world, *unit);
+                    }
+                } else if constexpr (std::same_as<T, cmd::DisbandArmy>) {
+                    const auto* unit = world.find_army(c.army);
+                    at_capital = unit && army::is_capital_guard(world, *unit);
+                } else {
+                    at_capital = c.province == capital;
+                }
+                if (at_capital)
+                    guard = army::summarize_guard(world);
+            }
+        }
+        std::optional<army::Siege> before;
+        DynastyId holder;
+        std::uint8_t end_kind = 0;
+        if (command_changes && !world.army().sieges.empty()) {
+            ProvinceId province;
+            if constexpr (std::same_as<T, cmd::AdvanceSiege>) {
+                province = c.province;
+                end_kind = static_cast<std::uint8_t>(c.end_kind);
+            } else if constexpr (std::same_as<T, cmd::ResolveBattle>) {
+                if (c.report && c.report->kind == army::BattleKind::Relief) {
+                    province = c.report->province;
+                    end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Relief);
+                }
+            } else if constexpr (std::same_as<T, cmd::ApplyArmyAttrition>) {
+                province = c.province;
+                end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned);
+            } else if constexpr (std::same_as<T, cmd::DisbandArmy>) {
+                if (const auto* unit = world.find_army(c.army)) {
+                    province = unit->province;
+                    end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned);
+                }
+            }
+            if (end_kind != 0) {
+                if (const auto* siege = world.find_siege_at(province)) {
+                    before = *siege;
+                    const auto* fort = world.find_fortress(province);
+                    if (fort && fort->holder == army::FortHolder::Owner)
+                        holder = events::recipient_of(
+                            world, events::Scope::make(events::ScopeKind::Province, province.value()));
+                }
+            }
+        }
+        if constexpr (std::same_as<T, cmd::ResolveBattle> || std::same_as<T, cmd::ApplyArmyAttrition> ||
+                      std::same_as<T, cmd::DisbandArmy>) {
+            army::RebelLosses losses;
+            if (command_changes)
+                losses.capture(world, c);
+            army::apply_command(world, c, content, {command_changes, command_index});
+            if (command_changes)
+                losses.publish(world, *command_changes, command_index);
+        } else if constexpr (std::same_as<T, cmd::SetFrontState> || std::same_as<T, cmd::AdvanceSiege>) {
+            army::apply_command(world, c, content, {command_changes, command_index});
+        } else if constexpr (std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::SpawnInsurgents>) {
+            const auto created = world.army().meta.next_army_id;
+            army::apply_command(world, c, content);
+            if (command_changes) {
+                if (const auto* row = world.find_army(created))
+                    army::UnitJournal{command_changes, command_index}.raised(*row);
+            }
+        } else {
+            army::apply_command(world, c, content);
+        }
+        if (guard && guard->present) {
+            const auto after = army::summarize_guard(world);
+            if (lost_battle || !after.present)
+                record(GuardChange{0, GuardChange::Kind::Defeated}, &CommandChanges::guard_changes);
+            else if (!guard->unreliable && after.unreliable)
+                record(GuardChange{0, GuardChange::Kind::Unreliable}, &CommandChanges::guard_changes);
+        }
+        if (before && !world.find_siege(before->id)) {
+            const auto besieger =
+                before->besieger_kind == army::OwnerKind::Dynasty ? before->besieger : DynastyId{};
+            record(SiegeEndChange{0, before->province, besieger, holder, end_kind},
+                   &CommandChanges::siege_ends);
+        }
+    }
     World& world;
     DynastyId actor;
     const TraitCatalog* traits;
@@ -1226,6 +1330,17 @@ struct Applier {
             change.command_index = command_index - command_changes->begin;
             (command_changes->*journal).push_back(change);
         }
+    }
+    void operator()(const cmd::StepArmy& step) const {
+        if (command_changes && step.kind == cmd::ArmyStepKind::Arrive) {
+            const auto from = world.find_army(step.army)->province;
+            army::apply_command(world, step, content);
+            // An edge whose access closed en route sends the army back to its starting bank.
+            if (world.find_army(step.army)->province != from)
+                record(ArmyArrival{0, step.army, from}, &CommandChanges::arrivals);
+            return;
+        }
+        army::apply_command(world, step, content);
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
     void operator()(const cmd::AgentDeliberated& c) const {
@@ -1806,6 +1921,50 @@ struct CommandTag<cmd::AssignCommander> {
     static constexpr CommandType value = CommandType::AssignCommander;
 };
 template <>
+struct CommandTag<cmd::OrderMove> {
+    static constexpr CommandType value = CommandType::OrderMove;
+};
+template <>
+struct CommandTag<cmd::OrderSiege> {
+    static constexpr CommandType value = CommandType::OrderSiege;
+};
+template <>
+struct CommandTag<cmd::AdvanceSiege> {
+    static constexpr CommandType value = CommandType::AdvanceSiege;
+};
+template <>
+struct CommandTag<cmd::SpawnInsurgents> {
+    static constexpr CommandType value = CommandType::SpawnInsurgents;
+};
+template <>
+struct CommandTag<cmd::AssignToFront> {
+    static constexpr CommandType value = CommandType::AssignToFront;
+};
+template <>
+struct CommandTag<cmd::RecallFromFront> {
+    static constexpr CommandType value = CommandType::RecallFromFront;
+};
+template <>
+struct CommandTag<cmd::SetFrontState> {
+    static constexpr CommandType value = CommandType::SetFrontState;
+};
+template <>
+struct CommandTag<cmd::SetFortress> {
+    static constexpr CommandType value = CommandType::SetFortress;
+};
+template <>
+struct CommandTag<cmd::StepArmy> {
+    static constexpr CommandType value = CommandType::StepArmy;
+};
+template <>
+struct CommandTag<cmd::ResolveBattle> {
+    static constexpr CommandType value = CommandType::ResolveBattle;
+};
+template <>
+struct CommandTag<cmd::ApplyArmyAttrition> {
+    static constexpr CommandType value = CommandType::ApplyArmyAttrition;
+};
+template <>
 struct CommandTag<cmd::ConscriptRecruits> {
     static constexpr CommandType value = CommandType::ConscriptRecruits;
 };
@@ -2294,6 +2453,28 @@ std::string_view to_string(CommandType type) noexcept {
             return "SplitArmy";
         case CommandType::AssignCommander:
             return "AssignCommander";
+        case CommandType::OrderMove:
+            return "OrderMove";
+        case CommandType::OrderSiege:
+            return "OrderSiege";
+        case CommandType::AdvanceSiege:
+            return "AdvanceSiege";
+        case CommandType::SpawnInsurgents:
+            return "SpawnInsurgents";
+        case CommandType::SetFortress:
+            return "SetFortress";
+        case CommandType::AssignToFront:
+            return "AssignToFront";
+        case CommandType::RecallFromFront:
+            return "RecallFromFront";
+        case CommandType::SetFrontState:
+            return "SetFrontState";
+        case CommandType::StepArmy:
+            return "StepArmy";
+        case CommandType::ResolveBattle:
+            return "ResolveBattle";
+        case CommandType::ApplyArmyAttrition:
+            return "ApplyArmyAttrition";
         case CommandType::ConscriptRecruits:
             return "ConscriptRecruits";
         case CommandType::StartConstruction:
@@ -2514,6 +2695,22 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    const auto* recall = std::get_if<cmd::RecallFromFront>(&command.payload);
+    if (((std::holds_alternative<cmd::SetFrontState>(command.payload) ||
+          (recall && recall->reason == cmd::FrontRecall::Peace) ||
+          std::holds_alternative<cmd::StepArmy>(command.payload) ||
+          std::holds_alternative<cmd::ResolveBattle>(command.payload) ||
+          std::holds_alternative<cmd::AdvanceSiege>(command.payload) ||
+          std::holds_alternative<cmd::SpawnInsurgents>(command.payload) ||
+          std::holds_alternative<cmd::SetFortress>(command.payload) ||
+          std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
+         (source != CommandSource::Internal || command.actor.valid())) ||
+        ((std::holds_alternative<cmd::AssignToFront>(command.payload) || recall ||
+          std::holds_alternative<cmd::OrderMove>(command.payload) ||
+          std::holds_alternative<cmd::OrderSiege>(command.payload)) &&
+         source == CommandSource::External && !command.actor.valid())) {
+        return army::verdict({{army::ArmyDenial::NotSystem}});
+    }
     if (std::holds_alternative<cmd::AdjustServantLoyalty>(command.payload) &&
         (source != CommandSource::Internal || command.actor.valid())) {
         constexpr auto code = CourtDenial::InternalOnly;

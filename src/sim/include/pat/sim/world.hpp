@@ -80,6 +80,7 @@ inline constexpr std::int32_t kMaxHonor = 10000;
 
 // ---- bounds of the character and dynasty columns (GDD 01 section 2.1) -----------------------------
 inline constexpr core::Fixed32 kSkillMax = core::Fixed32::from_int(20);  // skills: 0..20
+[[nodiscard]] core::Fixed32 clamp_skill(core::Fixed32 value) noexcept;
 inline constexpr core::Fixed32 kScaleMax =
     core::Fixed32::from_int(100);  // fertility, stress, piety, unity: 0..100
 inline constexpr core::Fixed32 kSignedScaleMax =
@@ -536,7 +537,10 @@ public:
     [[nodiscard]] const TickCalendar& calendar() const noexcept { return calendar_; }
     /// Starts the next simulation tick (called by the simulation loop only).
     TickEvents advance_day(bool process_start_date = false) noexcept {
-        return calendar_.advance(process_start_date);
+        const auto events = calendar_.advance(process_start_date);
+        if (!army_.wounds.empty())
+            expire_commander_wounds();
+        return events;
     }
     [[nodiscard]] core::RngStreams& rng() noexcept { return rng_; }
     [[nodiscard]] const core::RngStreams& rng() const noexcept { return rng_; }
@@ -789,6 +793,10 @@ public:
     /// False (nothing changed) for an unknown dynasty, a level out of range or without economy.
     bool set_dynasty_tax_policy(DynastyId dynasty, std::uint8_t level);
     bool set_dynasty_recruit_policy(DynastyId dynasty, std::uint8_t level);
+    /// Removes up to `count` peasants, townsfolk and cossacks using economy::split_conscription.
+    /// Returns the number removed; 0 without economy or for an unknown province. Does not require
+    /// an owner or a manpower reserve, consume the recruit pool, or award manpower.
+    std::uint32_t take_population(ProvinceId province, std::uint32_t count);
     /// Conscription (E9-T13, the effect of ConscriptRecruits): takes `count` people out of the recruit
     /// pool of a province, out of the peasants, cossacks and townsfolk (economy::split_conscription),
     /// and adds the same number to the manpower reserve of the owner dynasty (or the explicitly
@@ -1291,6 +1299,11 @@ public:
     /// Enables the armies (the scenario, once): `capital` is invalid or an existing province.
     bool enable_army(ProvinceId capital);
     [[nodiscard]] bool army_enabled() const noexcept { return army_.meta.enabled != 0; }
+    /// Session metadata for save headers; never saved in the state or included in replay hashes.
+    void set_army_rules_hash(std::uint64_t value) noexcept { army_rules_hash_ = value; }
+    [[nodiscard]] std::uint64_t army_rules_hash() const noexcept {
+        return army_enabled() ? army_rules_hash_ : 0;
+    }
     /// Adds an army; `row.id` is ignored (next_army_id is used and only then raised). Refused when
     /// army::kMaxArmies stand, for an empty or oversized composition, a commander who leads another army
     /// or a bad shape (army_problem).
@@ -1341,6 +1354,10 @@ public:
     bool clear_army_orders(army::ArmyId id);
     [[nodiscard]] const army::Orders* find_army_orders(army::ArmyId id) const;
 
+    /// Active rebels need a cooldown slot at home even if there is no fort. Count each
+    /// province once and leave room for earlier, distinct uprisings in the pending batch.
+    [[nodiscard]] bool can_reserve_fortresses(std::span<const ProvinceId> provinces,
+                                              std::size_t pending = 0) const;
     /// Inserts or replaces the fortress of a province; a new row is refused when army::kMaxFortresses
     /// are stored. A besieged fortress keeps its holder.
     bool set_fortress(const army::Fortress& row);
@@ -1366,8 +1383,11 @@ public:
     [[nodiscard]] const army::FrontContribution* find_front_contribution(std::uint8_t front,
                                                                          DynastyId dynasty) const;
 
+    /// Validate the shape and the historical references before committing either army's casualties.
+    [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
     /// Appends a battle report to the ring (the oldest leaves a full ring); `row.seq` is assigned.
     [[nodiscard]] std::optional<army::ReportSeq> append_battle_report(army::BattleReport row);
+    [[nodiscard]] bool commander_recovering(CharacterId person) const;
     /// Rebuilds the derived army indexes from the tables (used after a load).
     void rebuild_army_indexes();
 
@@ -1632,7 +1652,7 @@ public:
     ///  25  + version 2 of section 86 (key decision favor and event details)
     ///  26  + version 2 of section 84 (the founder and the given name of the founder's father)
     ///  27  + version 2 of section 67 (petition weight already paid with influence)
-    static constexpr std::uint32_t kStateSchema = 27;
+    static constexpr std::uint32_t kStateSchema = 28;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1759,7 +1779,9 @@ private:
     [[nodiscard]] const char* siege_problem(const army::Siege& row) const;
     [[nodiscard]] const char* front_problem(const army::Front& row) const;
     [[nodiscard]] const char* front_contribution_problem(const army::FrontContribution& row) const;
-    [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
+    void record_commander_wounds(const army::BattleReport&);
+    void expire_commander_wounds() noexcept;
+    [[nodiscard]] bool wounds_require_hash() const;
     [[nodiscard]] bool army_tables_writable() const noexcept;
     /// Writes an army row that passed the checks and refreshes the indexes if its place or side changed.
     void store_army(const army::Army& row);
@@ -1853,7 +1875,8 @@ private:
     /// Appends the non-default army sections 96..102 in ascending order.
     void army_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows of one army section; the caller checks the invariants after the whole load.
-    [[nodiscard]] const char* army_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] const char*
+    army_read_section(std::uint16_t id, core::ByteReader& in, std::uint16_t version);
     /// Parts 50..56 in order; default content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 7> army_hash_parts() const;
     // AI sections 104..109 (world_ai_io.cpp).
@@ -1938,9 +1961,10 @@ private:
     crisis::State crisis_;          // E12-T02: Realm and sparse crisis tables
     crisis::Indexes crisis_index_;  // E12-T02: derived, never saved, hashed or compared
     game::State game_;              // E30-T02: GameSetup, goals, key decisions, score snapshots
-    army::State army_;              // E16-T02: ArmyMeta and the sparse army tables
-    army::Indexes army_index_;      // E16-T02: derived, never saved, hashed or compared
-    ai::State ai_;                  // E17-T02: AiMeta and the sparse tables of the agents
+    std::uint64_t army_rules_hash_ = 0;
+    army::State army_;          // E16-T02: ArmyMeta and the sparse army tables
+    army::Indexes army_index_;  // E16-T02: derived, never saved, hashed or compared
+    ai::State ai_;              // E17-T02: AiMeta and the sparse tables of the agents
     religion::State religion_;
     religion::ValidationContext religion_context_;
     std::vector<std::pair<Date, DynastyId>> religion_transitions_;  // Derived from pending rows.

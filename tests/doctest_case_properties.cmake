@@ -3,6 +3,10 @@ function(patriarch_set_discovered_test_properties suite test_list)
         set(labels "${suite}")
         if(test MATCHES "^MenuMusic: dummy device")
             set_tests_properties("${test}" PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 10)
+        elseif("$ENV{PATRIARCH_ASAN_SERIAL_START}" STREQUAL "1" AND
+               test STREQUAL "Campaign menu starts a founded house and publishes the queued game once")
+            # Leave the startup deadline intact and avoid competing loads on the ASan runner.
+            set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
         elseif(test MATCHES "^save corruption:")
             # The deterministic short corpus must never stall ordinary CTest runs.
             set_tests_properties("${test}" PROPERTIES TIMEOUT 20)

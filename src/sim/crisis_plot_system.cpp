@@ -1,5 +1,8 @@
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/calendar.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/crisis/coup.hpp"
+#include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
 #include "pat/sim/game/query.hpp"
@@ -21,6 +24,20 @@ public:
     Cadence cadence() const override { return Cadence::Daily; }
 
     void run(World& world, TickContext& context) override {
+        // The monthly calculation runs first. Compose shocks with its pending shift rather
+        // than replacing it, including when another command already moved the same gauge.
+        if (!context.guard_changes.empty() && context.content && context.content->court &&
+            world.crisis().realm.enabled) {
+            const auto& military = army::rules_or_defaults(context.content->army);
+            for (const auto& change : context.guard_changes) {
+                const bool lost = change.kind == GuardChange::Kind::Defeated;
+                const auto shift = lost ? military.guard_shift_destroyed : military.guard_shift_unreliable;
+                auto control = adjust_guard_control(
+                    world, *context.content->court, *rules_, shift * 100, context.emitted, &military);
+                control.reason = lost ? cmd::SetGuardControl::kDestroyed : cmd::SetGuardControl::kUnreliable;
+                context.emit({{}, control});
+            }
+        }
         using Advance = cmd::AdvancePlot;
         for (const auto& plot : world.crisis().plots) {
             if (plot.state == PlotState::Executing || !is_weekly_slot(plot.id, context.date))

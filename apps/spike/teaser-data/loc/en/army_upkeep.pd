@@ -1,0 +1,9 @@
+format_version = 1
+
+army.upkeep.total = "Army upkeep (kopecks)"
+army.upkeep.infantry = "Infantry upkeep"
+army.upkeep.cavalry = "Cavalry upkeep"
+army.upkeep.artillery = "Artillery upkeep"
+army.upkeep.irregular = "Irregular upkeep"
+army.upkeep.quality = "Troop quality adjustment"
+army.upkeep.fortresses = "Fortress upkeep"

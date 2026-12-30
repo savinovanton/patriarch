@@ -1,0 +1,76 @@
+<rml>
+<head>
+    <title>army_muster</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="army_muster.rcss"/>
+</head>
+<body id="army_muster" data-model="army_muster" data-class-commander="commander" data-event-keydown="key()">
+<div id="canvas">
+    <div id="sheet"></div><div id="edge"></div>
+    <div id="heading">{{ heading }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+    <div id="indicator"><div id="price-caption">{{ price_caption }}</div><div id="price">{{ price }}</div></div>
+    <div id="divider"></div>
+    <div id="parameters"><div class="group-title">{{ parameters_caption }}</div><div class="group-rule"></div></div>
+    <div id="confirmation"><div class="group-title">{{ confirmation_caption }}</div><div class="group-rule"></div></div>
+    <div id="form-scroll" data-if="!commander">
+        <div id="form-content" data-class-levy="levy">
+            <div class="label type-label">{{ type_caption }}</div>
+            <button id="type" class="btn field" data-attr-disabled="confirming || busy" data-event-click="act('type')">{{ type }}</button>
+            <div class="label province-label">{{ province_caption }}</div>
+            <div id="province" class="field">
+                <div class="choice-name">{{ location }}</div>
+                <button id="province-prev" class="btn choice-prev" data-if="regular" data-attr-disabled="confirming || busy" data-event-click="act('province_prev')">{{ previous }}</button>
+                <button id="province-next" class="btn choice-next" data-if="regular" data-attr-disabled="confirming || busy" data-event-click="act('province_next')">{{ next }}</button>
+            </div>
+            <div class="regular-counts" data-if="regular">
+                <div class="label infantry-label">{{ infantry_caption }}</div>
+                <input id="infantry" class="field count infantry-field" type="text" maxlength="10" data-attr-value="infantry" data-attr-aria-label="infantry_caption" data-attr-disabled="confirming || busy" data-event-change="count(0)"/>
+                <div class="label cavalry-label">{{ cavalry_caption }}</div>
+                <input id="cavalry" class="field count cavalry-field" type="text" maxlength="10" data-attr-value="cavalry" data-attr-aria-label="cavalry_caption" data-attr-disabled="confirming || busy" data-event-change="count(1)"/>
+                <div class="label artillery-label">{{ artillery_caption }}</div>
+                <input id="artillery" class="field count artillery-field" type="text" maxlength="10" data-attr-value="artillery" data-attr-aria-label="artillery_caption" data-attr-disabled="confirming || busy" data-event-change="count(2)"/>
+                <div class="label irregular-label">{{ irregular_caption }}</div>
+                <input id="irregular" class="field count irregular-field" type="text" maxlength="10" data-attr-value="irregular" data-attr-aria-label="irregular_caption" data-attr-disabled="confirming || busy" data-event-change="count(3)"/>
+            </div>
+            <div id="levy-composition" data-if="levy">{{ summary }}<br/>{{ training }}</div>
+            <div class="label muster-person-label">{{ commander_caption }}</div>
+            <div id="muster-person" class="field">
+                <div class="choice-name">{{ selected }}</div>
+                <button id="muster-person-prev" class="btn choice-prev" data-attr-disabled="confirming || busy" data-event-click="act('person_prev')">{{ previous }}</button>
+                <button id="muster-person-next" class="btn choice-next" data-attr-disabled="confirming || busy" data-event-click="act('person_next')">{{ next }}</button>
+            </div>
+            <div id="muster-candidate-detail">{{ candidate_detail }}</div>
+        </div>
+    </div>
+    <div id="scroll-hint" data-if="regular">{{ scroll_hint }}</div>
+    <div id="commander-form" data-if="commander">
+        <div id="current-caption" class="label">{{ current_caption }}</div>
+        <div id="current">{{ current }}</div>
+        <div id="person-caption" class="label">{{ commander_caption }}</div>
+        <div id="person" class="field">
+            <div class="choice-name">{{ selected }}</div>
+            <button id="person-prev" class="btn choice-prev" data-attr-disabled="confirming || busy" data-event-click="act('person_prev')">{{ previous }}</button>
+            <button id="person-next" class="btn choice-next" data-attr-disabled="confirming || busy" data-event-click="act('person_next')">{{ next }}</button>
+        </div>
+        <div id="candidate-detail">{{ candidate_detail }}</div>
+        <button id="detach" class="btn" data-attr-disabled="confirming || busy" data-event-click="act('detach')">{{ detach }}</button>
+    </div>
+    <div id="limits" class="preview-row">{{ limits }}</div>
+    <div id="resources" class="preview-row" data-if="!commander">{{ resources }}</div>
+    <div id="composition" class="preview-row" data-if="commander">{{ summary }}</div>
+    <div id="training" class="preview-row" data-if="!commander">{{ training }}</div>
+    <div id="assignment" class="preview-row" data-if="commander">{{ consequences }}</div>
+    <div id="consequences" data-if="!commander">{{ consequences }}</div>
+    <div id="denial" class="warning">{{ denial }}</div>
+    <div id="footer-rule"></div>
+    <button id="review" class="btn btn-primary" data-if="!confirming" data-attr-disabled="blocked" data-event-click="act('review')">{{ review }}</button>
+    <button id="submit" class="btn btn-primary" data-if="confirming" data-attr-disabled="blocked" data-event-click="act('submit')">{{ submit }}</button>
+    <button id="edit" class="btn" data-if="confirming" data-attr-disabled="busy" data-event-click="act('edit')">{{ edit }}</button>
+    <button id="close" class="btn" data-event-click="act('close')">{{ close }}</button>
+    <div id="cancel-note" data-if="!confirming">{{ cancel_note }}</div>
+</div>
+</body>
+</rml>

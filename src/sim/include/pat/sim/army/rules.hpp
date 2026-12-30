@@ -203,10 +203,12 @@ struct ArmyRules {
     std::array<std::int32_t, 4> front_enemy_base{};
     std::array<ArrearsRule, 4> arrears{};
     [[nodiscard]] static ArmyRules defaults();
-    /// Canonical hash of typed rules only; not installed in World or M1 compatibility until T20.
+    /// Canonical typed military rules, bound to active campaigns and save summary field 24.
     [[nodiscard]] std::uint64_t hash() const noexcept;
     bool operator==(const ArmyRules&) const = default;
 };
+/// Command handlers, UI and event effects must use the same fallback for legacy callers.
+[[nodiscard]] const ArmyRules& rules_or_defaults(const ArmyRules* rules);
 struct ArmyRulesError {
     std::string message;
     std::string field;

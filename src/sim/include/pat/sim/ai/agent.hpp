@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/sim/ai/army_view.hpp"
 #include "pat/sim/ai/economy_view.hpp"
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/ai/view.hpp"
@@ -105,6 +106,7 @@ struct PassContext {
     std::vector<Plan> quotes{};
     /// One immutable snapshot shared by both goals. A new tick always obtains fresh prices.
     std::optional<std::vector<EstateChoice>> estates{};
+    std::optional<std::vector<ArmyChoice>> army_orders{};
     [[nodiscard]] Plan* quoted(std::uint64_t object, CommandType tag);
     [[nodiscard]] DecisionRules decision_rules() const;
     [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;

@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -22,6 +23,7 @@
 #include <string>
 #include <utility>
 
+#include "army/movement.hpp"
 #include "permille_bucket.hpp"
 
 namespace pat::sim {
@@ -30,6 +32,7 @@ namespace {
 void bind_session_rules(World& world, const SimulationConfig& config) {
     world.set_economy_hooks(config.economy_hooks);
     world.set_crisis_rules_hash(config.crisis_rules ? config.crisis_rules->hash() : 0);
+    world.set_army_rules_hash(config.army_rules ? config.army_rules->hash() : 0);
     if (config.relations_rules)
         world.set_cooperation_rules(*config.relations_rules);
     else
@@ -72,7 +75,13 @@ struct InternalCommands {
             apply(due_disgrace_releases(world));
         // A ward comes of age on this date, before the queued commands can use a regent's authority.
         end_due_regencies();
+        const auto opening = log.size();
         apply(pending, departures);
+        if (content.army_routes && world.army_enabled() && log.size() > opening) {
+            // Derive the next leg from the orders actually in force after all simultaneous
+            // arrivals. This boundary is shared by order_snapshot and the live simulation.
+            apply(army::movement::arrival_departures(world, content, log.entries().subspan(opening)));
+        }
         if (!content.crisis || !world.crisis().realm.enabled || world.crisis().denunciations.empty())
             return;
         // Resolution erases the row and can expose a plot. Resolve in filing order against the
@@ -237,6 +246,7 @@ CommandContent Simulation::installed_rules() const noexcept {
             .servant_names = config_.servant_names.get(),
             .relations = config_.relations_rules.get(),
             .army = config_.army_rules.get(),
+            .army_routes = config_.army_routes.get(),
             .crisis = config_.crisis_rules.get(),
             .ai = config_.ai_rules.get(),
             .influence = config_.influence_rules.get(),
@@ -434,7 +444,13 @@ const TickReport& Simulation::tick() {
                         command_changes.plots,
                         command_changes.investigations,
                         command_changes.ai,
-                        departed_heads};
+                        departed_heads,
+                        command_changes.arrivals,
+                        command_changes.siege_ends,
+                        command_changes.guard_changes,
+                        command_changes.rebel_ends,
+                        command_changes.front_state_changes,
+                        command_changes.army_changes};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

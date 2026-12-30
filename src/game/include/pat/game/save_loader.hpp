@@ -41,6 +41,7 @@ enum class LoadReason : std::uint8_t {
     UnreadableDisk,    ///< the file could not be opened or read
     Unknown,
     DifferentCrisisRules,  ///< header field 23 does not match the compiled rules
+    DifferentArmyRules,    ///< header field 24 does not match the military profile
 };
 
 /// The stages of the restore screen: texts come from the localization tables by these ids.

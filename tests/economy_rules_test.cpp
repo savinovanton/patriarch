@@ -601,6 +601,20 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= relations::kUnity && code <= relations::kUnityCap) ||
                    (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if (code >= 18000 && code <= 18036) {
+            CHECK(key.starts_with("army.battle."));
+        } else if (code >= 18100 && code <= 18123) {
+            CHECK(key.starts_with("army.supply."));
+        } else if (code >= 18200 && code <= 18206) {
+            CHECK(key.starts_with("army.march."));
+        } else if ((code >= 18300 && code <= 18308) || (code >= 18320 && code <= 18322)) {
+            CHECK(key.starts_with("army.siege."));
+        } else if (code >= 18400 && code <= 18406) {
+            CHECK(key.starts_with("army.upkeep."));
+        } else if ((code >= 18450 && code <= 18455) || (code >= 18460 && code <= 18463)) {
+            CHECK(key.starts_with("army.front."));
+        } else if (code >= 18470 && code <= 18472) {
+            CHECK(key.starts_with("army.rebels."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
                    (code >= 19500 && code <= 19502)) {
             CHECK(key == "ai.term.code_" + std::to_string(code));
@@ -618,9 +632,146 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     }
     CHECK(term_key(term::kTaxBase) == "economy.tax.base");
     CHECK(term_key(term::kUnrestGroupFirst + 3) == "economy.unrest.peasants");
+    CHECK(term_key(18000) == "army.battle.power");
+    CHECK(term_key(18001) == "army.battle.infantry");
+    CHECK(term_key(18002) == "army.battle.cavalry");
+    CHECK(term_key(18003) == "army.battle.artillery");
+    CHECK(term_key(18004) == "army.battle.irregular");
+    CHECK(term_key(18005) == "army.battle.base");
+    CHECK(term_key(18006) == "army.battle.quality");
+    CHECK(term_key(18007) == "army.battle.experience");
+    CHECK(term_key(18008) == "army.battle.morale");
+    CHECK(term_key(18009) == "army.battle.supply");
+    CHECK(term_key(18010) == "army.battle.terrain");
+    CHECK(term_key(18011) == "army.battle.fortification");
+    CHECK(term_key(18012) == "army.battle.commander");
+    CHECK(term_key(18013) == "army.battle.sally");
+    CHECK(term_key(18020) == "army.battle.probability");
+    CHECK(term_key(18021) == "army.battle.advantage");
+    CHECK(term_key(18022) == "army.battle.sigmoid");
+    CHECK(term_key(18023) == "army.battle.probability_clamp");
+    CHECK(term_key(18030) == "army.battle.losses");
+    CHECK(term_key(18031) == "army.battle.base_loss");
+    CHECK(term_key(18032) == "army.battle.assault_loss");
+    CHECK(term_key(18033) == "army.battle.infantry_loss");
+    CHECK(term_key(18034) == "army.battle.cavalry_loss");
+    CHECK(term_key(18035) == "army.battle.artillery_loss");
+    CHECK(term_key(18036) == "army.battle.irregular_loss");
+    CHECK(term_key(17999).empty());
+    CHECK(term_key(18014).empty());
+    CHECK(term_key(18019).empty());
+    CHECK(term_key(18024).empty());
+    CHECK(term_key(18029).empty());
+    CHECK(term_key(18037).empty());
+    CHECK(term_key(18100) == "army.supply.limit");
+    CHECK(term_key(18101) == "army.supply.peasants");
+    CHECK(term_key(18102) == "army.supply.townsfolk");
+    CHECK(term_key(18103) == "army.supply.cossacks");
+    CHECK(term_key(18106) == "army.supply.terrain");
+    CHECK(term_key(18107) == "army.supply.season");
+    CHECK(term_key(18108) == "army.supply.relation");
+    CHECK(term_key(18109) == "army.supply.buildings");
+    CHECK(term_key(18110) == "army.supply.need");
+    CHECK(term_key(18111) == "army.supply.cover");
+    CHECK(term_key(18112) == "army.supply.shortage");
+    CHECK(term_key(18120) == "army.supply.attrition");
+    CHECK(term_key(18121) == "army.supply.deficit");
+    CHECK(term_key(18122) == "army.supply.winter");
+    CHECK(term_key(18123) == "army.supply.days");
+    CHECK(term_key(18104).empty());
+    CHECK(term_key(18124).empty());
+    CHECK(term_key(18200) == "army.march.total");
+    CHECK(term_key(18201) == "army.march.length");
+    CHECK(term_key(18202) == "army.march.speed");
+    CHECK(term_key(18203) == "army.march.terrain");
+    CHECK(term_key(18204) == "army.march.season");
+    CHECK(term_key(18205) == "army.march.road");
+    CHECK(term_key(18206) == "army.march.rounding");
+    CHECK(term_key(18199).empty());
+    CHECK(term_key(18207).empty());
+    CHECK(term_key(18299).empty());
+    CHECK(term_key(18300) == "army.siege.progress");
+    CHECK(term_key(18301) == "army.siege.infantry");
+    CHECK(term_key(18302) == "army.siege.cavalry");
+    CHECK(term_key(18303) == "army.siege.artillery");
+    CHECK(term_key(18304) == "army.siege.irregular");
+    CHECK(term_key(18305) == "army.siege.defence");
+    CHECK(term_key(18306) == "army.siege.walls");
+    CHECK(term_key(18307) == "army.siege.garrison");
+    CHECK(term_key(18308) == "army.siege.progress_limit");
+    CHECK(term_key(18309).empty());
+    CHECK(term_key(18319).empty());
+    CHECK(term_key(18320) == "army.siege.assault");
+    CHECK(term_key(18321) == "army.siege.assault_multiplier");
+    CHECK(term_key(18322) == "army.siege.assault_ready");
+    CHECK(term_key(18323).empty());
+    CHECK(term_key(18399).empty());
+    CHECK(term_key(18400) == "army.upkeep.total");
+    CHECK(term_key(18401) == "army.upkeep.infantry");
+    CHECK(term_key(18402) == "army.upkeep.cavalry");
+    CHECK(term_key(18403) == "army.upkeep.artillery");
+    CHECK(term_key(18404) == "army.upkeep.irregular");
+    CHECK(term_key(18405) == "army.upkeep.quality");
+    CHECK(term_key(18406) == "army.upkeep.fortresses");
+    CHECK(term_key(18407).empty());
+    CHECK(term_key(18470) == "army.rebels.size");
+    CHECK(term_key(18471) == "army.rebels.share");
+    CHECK(term_key(18472) == "army.rebels.population");
+    CHECK(term_key(18473).empty());
     CHECK(term_key(0).empty());
     CHECK(term_key(1000).empty());
     CHECK(term_key(65535).empty());
+}
+
+static void
+check_army_labels(const std::string& file, std::uint16_t first, std::uint16_t last, std::size_t count) {
+    for (const char* directory : {"/data/loc/ru/", "/apps/spike/teaser-data/loc/en/"}) {
+        const auto path = std::string(PATRIARCH_SOURCE_DIR) + directory + file;
+        const auto text = read_text(path);
+        CAPTURE(path);
+        REQUIRE_FALSE(text.empty());
+        std::size_t registered = 0;
+        for (std::size_t i = 0; i < term_code_count(); ++i) {
+            const auto code = term_code_at(i);
+            if (code < first || code > last) {
+                continue;
+            }
+            ++registered;
+            const std::string key(term_key(code));
+            CAPTURE(key);
+            const auto marker = "\n" + key + " = \"";
+            const auto start = text.find(marker);
+            REQUIRE(start != std::string::npos);
+            const auto label = start + marker.size();
+            const auto end = text.find('"', label);
+            REQUIRE(end != std::string::npos);
+            CHECK(end > label);
+            CHECK(text.find(marker, label) == std::string::npos);
+        }
+        CHECK(registered == count);
+    }
+}
+
+TEST_CASE("army battle breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_battle.pd", 18000, 18036, 25);
+}
+
+TEST_CASE("army siege breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_siege.pd", 18300, 18308, 9);
+    check_army_labels("army_siege.pd", 18320, 18322, 3);
+}
+
+TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_upkeep.pd", 18400, 18406, 7);
+}
+
+TEST_CASE("army front breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_front.pd", 18450, 18455, 6);
+    check_army_labels("army_front.pd", 18460, 18463, 4);
+}
+
+TEST_CASE("army rebels breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_rebels.pd", 18470, 18472, 3);
 }
 
 // ---- rules -------------------------------------------------------------------------------------

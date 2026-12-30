@@ -70,8 +70,8 @@ struct EffectEnv {
     /// The random stream of the run (events.run): two draws per `create_person` when names are given.
     /// Null in Preview.
     core::Pcg32* rng = nullptr;
-    /// Only a committed historical window can change the sovereign. Neither preview nor
-    /// the AI's handling of an unattended notification is a player choice.
+    /// Only a committed historical window can change the sovereign or force a war or uprising. Neither
+    /// preview nor the AI's handling of an unattended notification is a player choice.
     bool historical_anchor = false;
     bool player_choice = false;
 };
@@ -87,6 +87,8 @@ struct EffectEnv {
 /// led nowhere; nullopt for a scope of another kind.
 [[nodiscard]] std::optional<Scope>
 effect_scope_arg(std::span<const Word> args, std::size_t at, ScopeKind kind);
+/// Scripted changes to a 0..100 scale. Preserve fractional points to the nearest hundredth.
+[[nodiscard]] std::optional<std::int32_t> point_delta(std::span<const Word> args, std::size_t at);
 /// A change of a Q16.16 column limited to the range the commands accept (|delta| <= cmd::kMaxVitalDelta).
 [[nodiscard]] core::Fixed32 effect_delta(Word w);
 

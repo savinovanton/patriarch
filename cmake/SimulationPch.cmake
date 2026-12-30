@@ -1,4 +1,4 @@
-# Windows CI, Linux Clang CI and the benchmark runner use target-local PCH.
+# CI keeps target-local PCH. The benchmark can reuse matching PCH within one build.
 # The project() hook runs before src/sim creates its libraries, so append the
 # revision's own headers only once the top-level CMakeLists.txt is complete.
 function(patriarch_simulation_precompile_model)
@@ -27,8 +27,7 @@ function(patriarch_simulation_precompile_model)
             continue()
         endif()
 
-        # Keep each target's flags, macros and PCH output separate. The model
-        # library also serves content validation and does not need the dispatcher.
+        # The model also serves content validation and does not need the dispatcher.
         target_precompile_headers("${target}" PRIVATE "${sim_dir}/include/pat/sim/world.hpp")
         if(NOT target STREQUAL "patriarch_sim_model")
             target_precompile_headers("${target}" PRIVATE "${sim_dir}/include/pat/sim/command.hpp")

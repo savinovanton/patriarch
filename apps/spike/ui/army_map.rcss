@@ -1,0 +1,62 @@
+/* review_army.pd: "Войска · карта" / "Карта · смысловые слои".
+   Production map overlay: omit the specimen's paper sheet, retain its 122 x 34 dp counters,
+   3 dp routes, 13 dp arrowheads, palette and written legend. Camera anchors are framebuffer px. */
+body { pointer-events: none; }
+#army-map-world, .army-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#army-map-world { overflow: hidden; }
+.hidden { display: none; }
+.army-stack-anchor { position: absolute; width: 158dp; height: 34dp; pointer-events: none; }
+button.army-marker {
+    position: absolute; box-sizing: border-box; width: 122dp; height: 34dp;
+    padding: 0 7dp; border: 1dp $gold; border-radius: 2dp;
+    font-size: $type_12; font-weight: bold; color: $light; background-color: $green;
+    justify-content: center; white-space: nowrap; overflow: hidden; pointer-events: auto;
+}
+.army-stack { left: 0; top: 0; }
+.army-marker:hover { background-color: $green_hover; }
+.army-marker.is-crown { background-color: $panel; color: $gold; }
+.army-marker.is-rebel, .army-marker.is-deficit { background-color: $red; color: $light; }
+.army-marker.is-rebel:hover, .army-marker.is-deficit:hover { background-color: $panel; }
+.army-marker.is-marching { border-top: 3dp $gold; padding-top: 0; }
+.army-marker.army-fort { background-color: $panel; color: $gold; }
+.army-marker.army-fort.is-rebel { border-color: $red; }
+.army-marker.army-unrest { background-color: $ink; color: $light; }
+.army-open {
+    position: absolute; left: 126dp; top: 0; width: 30dp; height: 34dp; padding: 0;
+    font-size: $type_21; justify-content: center; background-color: $panel; color: $gold;
+    pointer-events: auto;
+}
+.army-open:hover { background-color: $green; }
+.kbd .army-marker:focus { padding: 0 6dp; border: 2dp $gold; }
+.kbd .army-open:focus { padding: 0; border: 2dp $gold; }
+.army-route { position: absolute; height: 3dp; transform-origin: 0 50%; pointer-events: none; }
+.army-route-line { position: absolute; width: 100%; height: 3dp; background-color: $quiet; pointer-events: none; }
+.army-route-head { position: absolute; right: 0; top: 0; width: 13dp; height: 3dp; background-color: $quiet; transform-origin: 100% 50%; pointer-events: none; }
+.army-route .head-a { transform: rotate(30deg); }
+.army-route .head-b { transform: rotate(-30deg); }
+.army-route.is-marching .army-route-line, .army-route.is-marching .army-route-head { background-color: $gold; }
+#army-map-controls {
+    position: absolute; left: 50%; top: 50%; margin-left: -960dp; margin-top: -540dp;
+    width: 1920dp; height: 1080dp; pointer-events: none;
+}
+#army-map-title {
+    position: absolute; left: 132dp; top: 114dp; width: 370dp; height: 34dp; box-sizing: border-box;
+    padding: 7dp 14dp; background-color: $ink; border: 1dp $line; color: $gold;
+    font-size: $type_14; font-weight: bold; white-space: nowrap; overflow: hidden; pointer-events: none;
+}
+.army-map-toggle { position: absolute; top: 114dp; width: 180dp; height: 34dp; font-size: $type_13; justify-content: center; }
+#army-map-supply { left: 520dp; }
+#army-map-fort { left: 708dp; }
+#army-map-unrest { left: 896dp; }
+#army-map-roster { left: 1084dp; }
+#army-map-close { left: 1272dp; width: 34dp; padding: 0; font-size: $type_21; }
+.kbd #army-map-close:focus { padding: 0; }
+#army-map-legend {
+    position: absolute; left: 132dp; top: 156dp; padding: 5dp 10dp; background-color: $ink;
+    color: $light; font-size: $type_12; white-space: nowrap; pointer-events: none;
+}
+#army-map-legend span { margin-right: 16dp; }
+.army-legend-house { color: $light; }
+.army-legend-crown { color: $gold; }
+.army-legend-rebel { color: $light; }
+.army-legend-route { color: $quiet; }

@@ -1,0 +1,5 @@
+format_version = 1
+
+army.rebels.size = "Rebel force size"
+army.rebels.share = "Rebel share"
+army.rebels.population = "Population"

@@ -112,6 +112,12 @@ using Composition = std::array<std::uint32_t, kBranchCount>;
     return total;
 }
 
+/// The same winter months apply to field attrition and weekly siege losses.
+[[nodiscard]] constexpr bool is_winter(Date date) noexcept {
+    const auto month = date.month();
+    return month == 12 || month <= 2;
+}
+
 /// The side of an army or a siege: the crown, a house or the rebels.
 struct Owner {
     OwnerKind kind = OwnerKind::None;
@@ -135,7 +141,7 @@ struct Meta {
     ArmyId next_army_id = 1;
     SiegeId next_siege_id = 1;
     ReportSeq next_report_seq = 1;
-    std::uint32_t incident_cursor = 0;  ///< economy IncidentLog seqs consumed (rebels)
+    std::uint32_t incident_cursor = 0;  ///< next unconsumed economy IncidentLog seq (zero-based)
     std::uint32_t quota_cursor = 0;     ///< next unconsumed economy QuotaOutcomeRing seq (zero-based)
     Date last_upkeep = kNoDate;
     Date last_front = kNoDate;
@@ -172,6 +178,9 @@ struct Army {
 
     [[nodiscard]] Owner side() const noexcept { return {owner_kind, owner}; }
     [[nodiscard]] std::uint64_t size() const noexcept { return army_size(comp); }
+    [[nodiscard]] bool expired(Date today) const noexcept {
+        return tag == ArmyTag::Levy && levy_until <= today;
+    }
     [[nodiscard]] bool operator==(const Army&) const = default;
 };
 
@@ -210,12 +219,23 @@ struct Fortress {
     Date rebel_cooldown_until = kNoDate;
     Date levy_cooldown_until = kNoDate;
 
+    /// A levy or suppression date can occupy a row even if no fort was ever built.
+    /// A level-zero ostrog with a garrison capacity remains a real fortress.
+    [[nodiscard]] bool cooldown_only() const noexcept {
+        return (rebel_cooldown_until != kNoDate || levy_cooldown_until != kNoDate) &&
+               holder == FortHolder::Owner && level == 0 && garrison_max == 0 && stores_days == 0 &&
+               wall_pm == kMaxWallPm;
+    }
+
     [[nodiscard]] bool operator==(const Fortress&) const = default;
 };
 
 // ---- SiegeTable (section 4.5) ----------------------------------------------------------------------------
 
 struct Siege {
+    static constexpr std::uint8_t kAssaultOrdered = 1;
+    static constexpr std::uint8_t kAssaultRepulsed = 2;
+
     SiegeId id = 0;
     ProvinceId province;  ///< at most one siege per province
     OwnerKind besieger_kind = OwnerKind::None;
@@ -225,10 +245,16 @@ struct Siege {
     Date last_week = kNoDate;       ///< the last weekly step; kNoDate before the first
     std::uint16_t progress_pm = 0;  ///< 1000: capitulation
     SiegeStage stage = SiegeStage::Investing;
-    std::uint8_t assault_ordered = 0;
+    std::uint8_t assault_ordered = 0;  ///< 0: idle, 1: queued, 2: repulsed on last_week
     std::uint32_t losses_besieger = 0;
     std::uint32_t losses_garrison = 0;
 
+    [[nodiscard]] Date assault_retry_on() const noexcept {
+        return assault_ordered == kAssaultRepulsed ? last_week + 7 : kNoDate;
+    }
+    [[nodiscard]] bool assault_recovering(Date date) const noexcept {
+        return assault_ordered == kAssaultRepulsed && date < assault_retry_on();
+    }
     [[nodiscard]] Owner side() const noexcept { return {besieger_kind, besieger}; }
     [[nodiscard]] bool operator==(const Siege&) const = default;
 };
@@ -300,6 +326,14 @@ struct BattleReport {
 
 // ---- the state and its derived indexes -------------------------------------------------------------------
 
+/// Command eligibility outlives the battle log. The battle day is day zero.
+inline constexpr std::int32_t kCommanderRecoveryDays = 30;
+struct CommanderWound {
+    CharacterId commander;
+    Date until = kNoDate;  ///< first day the officer can command again
+    [[nodiscard]] bool operator==(const CommanderWound&) const = default;
+};
+
 struct State {
     Meta meta;
     std::vector<Army> armies;                      ///< by id
@@ -309,6 +343,7 @@ struct State {
     std::vector<Front> fronts;                     ///< by front
     std::vector<FrontContribution> contributions;  ///< by (front, dynasty)
     std::vector<BattleReport> battle_log;          ///< ring, ascending seq
+    std::vector<CommanderWound> wounds;            ///< active, by character id
 
     [[nodiscard]] bool operator==(const State&) const = default;
 };

@@ -10,6 +10,7 @@
 
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
+#include "army_windows.hpp"
 #include "council_dialog.hpp"
 #include "crisis_windows.hpp"
 #include "feud_toasts.hpp"
@@ -1101,6 +1102,8 @@ std::string restore_error(const pat::loc::Localizer& loc, pat::game::LoadReason 
             return loc.format("ui.menu.load.newer");
         case LoadReason::DifferentCrisisRules:
             return loc.format("ui.menu.load.crisis_rules");
+        case LoadReason::DifferentArmyRules:
+            return loc.format("ui.menu.load.army_rules");
         case LoadReason::DifferentContent:
             return loc.format("ui.menu.load.foreign");
         case LoadReason::Damaged:
@@ -1846,6 +1849,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::spike::RelationDialog> relations;
     std::unique_ptr<pat::spike::FeudToasts> feud_toasts;
     std::unique_ptr<pat::spike::JournalSession> journal;
+    std::unique_ptr<pat::spike::ArmyWindows> army_windows;
     auto speed_before_review = pat::sim::Speed::Paused;
     pat::ui::FamilyId review_from_character;
     // Loading a different session resets the queue separately. Every publication inside the
@@ -1858,11 +1862,15 @@ int main(int argc, char** argv) {
             if (journal && world_snapshot) {
                 journal->publish(*world_snapshot, *latest);
             }
+            if (army_windows && world_snapshot) {
+                army_windows->observe(*world_snapshot, *latest);
+            }
             world_snapshot = std::move(latest);
         }
     };
     const auto reviewing_order = [&] {
-        return (council && council->visible()) || (relations && relations->visible());
+        return (council && council->visible()) || (relations && relations->visible()) ||
+               (army_windows && army_windows->reviewing());
     };
     bool council_decision_applied = false;
     pat::sim::DynastyId book_dynasty;
@@ -2177,6 +2185,21 @@ int main(int argc, char** argv) {
                                         runner->installed_rules(), session.campaign_portfolios(),
                                         campaign_names(world), province_label(world.army().meta.capital)};
     };
+    const auto army_context = [&](const pat::sim::World& world) {
+        return pat::game::ArmyContext{ui_loc, world, pat::sim::game::player_dynasty(world),
+                                      runner->installed_rules(), campaign_names(world), province_label};
+    };
+    const auto focus_province = [&](pat::sim::ProvinceId place) {
+        if (!place.valid())
+            return;
+        const auto raster = std::ranges::find(map_to_world, place);
+        if (raster != map_to_world.end()) {
+            const auto id = static_cast<std::uint16_t>(raster - map_to_world.begin());
+            if (const auto* holding = map.province(id)) {
+                camera.set_focus(static_cast<float>(holding->centroid_x), static_cast<float>(holding->centroid_y));
+            }
+        }
+    };
     const auto begin_campaign_sheet = [&](bool inbox = false) {
         if (!(campaign || (inbox && family_play)) || !runner || before_campaign_sheet || decision_sent ||
             decision || reviewing_order() ||
@@ -2202,6 +2225,8 @@ int main(int argc, char** argv) {
             goals->show(false);
         if (court_windows)
             court_windows->reset();
+        if (army_windows)
+            army_windows->reset();
         if (journal)
             journal->reset();
         if (ai_window && ai_window->visible())
@@ -2211,7 +2236,7 @@ int main(int argc, char** argv) {
         pending_ai_close = false;
         goals_world.reset();
         if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue" ||
-                    hud->active_nav() == "chronicle"))
+                    hud->active_nav() == "army" || hud->active_nav() == "chronicle"))
             hud->set_active_nav({});
         return std::exchange(before_campaign_sheet, std::nullopt);
     };
@@ -2249,6 +2274,15 @@ int main(int argc, char** argv) {
         if (court_windows && begin_campaign_sheet()) {
             if (court_windows->open(page, world_snapshot)) {
                 hud->set_active_nav(court_windows->active_nav());
+            } else {
+                leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
+            }
+        }
+    };
+    const auto open_army = [&](bool urgent = false) {
+        if (army_windows && begin_campaign_sheet()) {
+            if (army_windows->open(world_snapshot, urgent)) {
+                hud->set_active_nav("army");
             } else {
                 leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
             }
@@ -2516,10 +2550,11 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("chronicle", family_play);
+                h->set_nav_available("army", false);
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
                                       &reviewing_order, &agenda_open, &refresh_agenda, &open_court, &open_player_journal,
-                                      &before_campaign_sheet](const std::string& key) {
+                                      &open_army, &before_campaign_sheet](const std::string& key) {
                     if (before_campaign_sheet || decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
                         return;
                     }
@@ -2538,6 +2573,8 @@ int main(int argc, char** argv) {
                         open_player_journal();
                     } else if (key == "court") {
                         open_court(CourtWindows::Page::Court);
+                    } else if (key == "army") {
+                        open_army();
                     } else if (key == "intrigue") {
                         open_court(CourtWindows::Page::Plots);
                     } else if (key == "dynasty") {
@@ -2695,7 +2732,8 @@ int main(int argc, char** argv) {
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
                 tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible,
-                                        &house_book, &marriage, &settings_file, &court_windows, &agenda, &agenda_open](
+                                        &house_book, &marriage, &settings_file, &court_windows, &army_windows,
+                                        &agenda, &agenda_open](
                                            std::string_view key) -> const pat::ui::Explanation* {
                     if (settings_file.model.tooltips == 0) {
                         return nullptr;
@@ -2708,6 +2746,9 @@ int main(int argc, char** argv) {
                     }
                     if (court_windows && court_windows->visible()) {
                         return court_windows->tooltip(key);
+                    }
+                    if (army_windows && army_windows->visible()) {
+                        return army_windows->tooltip(key);
                     }
                     if (hud && hud_visible) {
                         if (agenda && agenda_open && key.starts_with("agenda.")) {
@@ -3002,14 +3043,7 @@ int main(int argc, char** argv) {
                                 const auto owned =
                                     world_snapshot->provinces_of(pat::game::viewpoint_dynasty(*world_snapshot));
                                 if (!owned.empty()) {
-                                    const auto raster = std::ranges::find(map_to_world, owned.front());
-                                    if (raster != map_to_world.end()) {
-                                        const auto id = static_cast<std::uint16_t>(raster - map_to_world.begin());
-                                        if (const auto* holding = map.province(id)) {
-                                            camera.set_focus(static_cast<float>(holding->centroid_x),
-                                                             static_cast<float>(holding->centroid_y));
-                                        }
-                                    }
+                                    focus_province(owned.front());
                                 }
                             }
                         }
@@ -3188,6 +3222,20 @@ int main(int argc, char** argv) {
                 return 1;
             }
             court_windows = std::move(court_result).value();
+            auto army_result = pat::spike::ArmyWindows::create(
+                *ui, PATRIARCH_SPIKE_UI_DIR, ui_loc,
+                {army_context, [&] { return runner->latest_snapshot(); },
+                 [&] { return runner->request_checkpoint(pat::sim::CheckpointKind::OrderReview); },
+                 submit_decision,
+                 [&](bool paused) {
+                     leave_campaign_sheet(paused ? CourtWindows::Exit::StayPaused : CourtWindows::Exit::RestoreSpeed);
+                 },
+                 map.province_list.size(), map_to_world, focus_province});
+            if (!army_result) {
+                PAT_LOG_ERROR("spike", "army: {}", army_result.error().message);
+                return 1;
+            }
+            army_windows = std::move(army_result).value();
             hud->set_founder_search_handler([&](std::uint32_t member) {
                 if (!runner || before_campaign_sheet || decision_sent || decision || story_pause ||
                     reviewing_order() || (marriage && marriage->visible()) || menu->visible() ||
@@ -3741,11 +3789,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             return hit.hit;
         };
 
+        const auto army_map_active = [&] { return army_windows && army_windows->map_active(); };
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
                    (marriage && marriage->visible()) || reviewing_order() ||
-                   (summary && summary->visible()) || before_campaign_sheet.has_value() ||
+                   (summary && summary->visible()) || (before_campaign_sheet && !army_map_active()) ||
                    (ai_window && ai_window->visible()) ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
@@ -3760,6 +3809,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             const bool event_was_open = event_window && event_window->visible();
             // A key or click that closed a modal still belongs to it. Never replay it on the map.
             const bool modal = map_modal_open();
+            const bool army_picking = army_map_active();
             // Keep the map cursor current even while a modal owns all pointer input.
             if (const auto* move = std::get_if<event::MouseMove>(&e)) {
                 cursor_x = move->x;
@@ -3785,11 +3835,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 // A quit confirmation hides its sheet. Do not send queued input to the order underneath.
                 break;
             }
-            if (modal && (std::holds_alternative<event::MouseMove>(e) ||
-                          std::holds_alternative<event::MouseButton>(e) ||
-                          std::holds_alternative<event::MouseWheel>(e))) {
+            if ((modal || (army_picking && !army_map_active())) &&
+                (std::holds_alternative<event::MouseMove>(e) || std::holds_alternative<event::MouseButton>(e) ||
+                 std::holds_alternative<event::MouseWheel>(e))) {
                 if (tooltips && ((house_book && house_book->visible()) || (marriage && marriage->visible()) ||
-                                 (court_windows && court_windows->visible()))) {
+                                 (court_windows && court_windows->visible()) ||
+                                 (army_windows && army_windows->visible()))) {
                     tooltips->handle_event(e);
                 }
                 continue;
@@ -3835,6 +3886,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (tooltip_was_open && key->scancode == scancode::escape) {
                     continue;  // Escape closes a tooltip before its inspector.
                 }
+                if (army_picking && key->scancode == scancode::escape) {
+                    if (key->down && !key->repeat && army_map_active())
+                        army_windows->leave_map();
+                    continue;
+                }
                 if (province && province_open && key->down && !key->repeat &&
                     key->scancode == scancode::escape && !event_was_open && !(menu && menu->visible())) {
                     province_open = false;
@@ -3857,6 +3913,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (key->scancode == kScancodeD || key->scancode == kScancodeRight) key_d = down;
                 if (key->scancode == kScancodeQ) key_q = down;
                 if (key->scancode == kScancodeE) key_e = down;
+                if (army_picking && key->scancode != scancode::f11)
+                    continue;
                 if (down && !key->repeat) {
                     if (key->scancode == scancode::escape) {
                         if (character && character_visible) {
@@ -3988,9 +4046,17 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         left_down = false;
                         camera.release_pan();
                         if (map_press && !dragged) {
-                            // A click: select the province under the cursor (clicking water deselects).
                             Vec3 p;
-                            selected = ground_at(button->x, button->y, p) ? interactive(picker.province_at(p.x, p.y)) : 0;
+                            const auto raster = ground_at(button->x, button->y, p)
+                                                    ? picker.province_at(p.x, p.y) : std::uint16_t{0};
+                            if (army_picking) {
+                                // A marching route can cross counties outside the playable holdings.
+                                army_windows->pick(raster);
+                                if (tooltips)
+                                    tooltips->close_all();
+                                continue;
+                            }
+                            selected = interactive(raster);
                             province_open = selected != 0;
                             province_dirty = true;
                             if (province) {
@@ -4134,12 +4200,19 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             court_windows->publish(world_snapshot);
             hud->set_active_nav(court_windows->active_nav());
         }
+        if (army_windows && army_windows->visible() && !decision_sent) {
+            army_windows->publish(world_snapshot);
+            if (army_windows->visible())
+                hud->set_active_nav("army");
+        }
         if (family_play && !before_campaign_sheet && world_snapshot && !menu->visible() && !pause_session->active() &&
             !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
             !(summary && summary->visible()) && !reviewing_order() &&
             !show_story(runner ? runner->speed() : pat::sim::Speed::Paused, false)) {
             if (court_windows && court_windows->attention_needed(world_snapshot)) {
                 open_court(CourtWindows::Page::Bulletin);
+            } else if (army_windows && army_windows->attention_needed()) {
+                open_army(true);
             } else if (succession) {
                 // A pending story takes precedence, but must not consume a council scheduled for the same day.
                 const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
@@ -4415,6 +4488,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     const auto context = court_context(*world_snapshot);
                     const bool active = pat::game::crisis_player_active(context);
                     hud->set_nav_available("court", active);
+                    hud->set_nav_available("army", army_windows && pat::game::army_available(army_context(*world_snapshot)));
                     hud->set_nav_available("intrigue", active);
                     if (active)
                         stability_map = pat::game::build_stability_map_view(context, provinces, map_to_world);
@@ -4550,6 +4624,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 sy = (0.5f - ndc.y * 0.5f) * height_px;
                 return ndc.z > 0.0f && ndc.z < 1.0f && std::abs(ndc.x) < 1.3f && std::abs(ndc.y) < 1.3f;
             };
+            if (army_map_active()) {
+                army_windows->project([&](std::uint32_t id, float& x, float& y) {
+                    if (id == 0 || id > map.province_list.size())
+                        return false;
+                    const auto* holding = map.province(static_cast<std::uint16_t>(id));
+                    return holding && project(static_cast<float>(holding->centroid_x),
+                                              static_cast<float>(holding->centroid_y), x, y);
+                });
+            }
             float ox = 0.0f;
             float oy = 0.0f;
             // M1 draws the county through the map label layout. A second caption at the
@@ -4762,7 +4845,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 cursor_y < height_px) {
                 Vec3 p;
                 if (ground_at(cursor_x, cursor_y, p)) {
-                    hovered = interactive(picker.province_at(p.x, p.y));
+                    const auto raster = picker.province_at(p.x, p.y);
+                    hovered = army_map_active() ? raster : interactive(raster);
                 }
             }
 
@@ -4944,6 +5028,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
                 if (relations && relations->visible()) {
                     relations->frame_presented();
+                }
+                if (army_windows && army_windows->visible()) {
+                    army_windows->frame_presented();
                 }
             }
             min_trees = std::min(min_trees, view->last_tree_count());

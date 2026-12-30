@@ -1,4 +1,6 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/army/guard_source.hpp"
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/coup_math.hpp"
 #include "pat/sim/crisis/denunciation.hpp"
@@ -481,7 +483,10 @@ Verdict validate_plot_command(const World& world,
     return Verdict::ok();
 }
 
-void apply_plot_command(World& world, DynastyId, const cmd::ResolveCoup& command, const CommandContent&) {
+void apply_plot_command(World& world,
+                        DynastyId,
+                        const cmd::ResolveCoup& command,
+                        const CommandContent& content) {
     const auto plot = *world.find_crisis_plot(command.plot);
     CoupLogEntry result;
     result.plot = plot.id;
@@ -496,6 +501,9 @@ void apply_plot_command(World& world, DynastyId, const cmd::ResolveCoup& command
     result.p_partial = command.p_partial;
     result.terms = command.terms;
     PAT_VERIFY(world.append_crisis_coup_log(result).has_value());
+    if (world.army_enabled() &&
+        (command.outcome == CoupOutcome::Success || command.outcome == CoupOutcome::Partial))
+        army::handover_guard(world, army::rules_or_defaults(content.army));
     const auto note = command.outcome == CoupOutcome::Success   ? kNoteCoupSucceeded
                       : command.outcome == CoupOutcome::Partial ? kNoteCoupPartial
                                                                 : kNoteCoupFailed;

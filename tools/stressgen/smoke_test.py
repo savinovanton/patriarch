@@ -47,6 +47,13 @@ def check_economy(executable, simcli, folder):
 
 def main():
     executable, simcli = sys.argv[1:]
+    # Invalid army-mode options fail before creating or timing a fixture. The real workload is
+    # covered by clock-free C++ tests; CI must not turn a smoke test into another measurement.
+    for args in (["--army-bench=1"], ["--army-bench", "--armies", "301"],
+                 ["--army-bench", "--bench-days", "0"], ["--army-bench", "--economy"],
+                 ["--army-bench", "--characters", "1"], ["--army-bench", "--profile", "year1"]):
+        invalid_army = subprocess.run([executable, *args], capture_output=True, timeout=5)
+        assert invalid_army.returncode != 0, args
     with tempfile.TemporaryDirectory(prefix="patriarch-stressgen-") as folder:
         output = Path(folder) / "world.psv"
         process = subprocess.run(

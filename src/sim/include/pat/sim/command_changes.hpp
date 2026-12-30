@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/sim/army/tables.hpp"
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/feud.hpp"
 #include "pat/sim/game/tables.hpp"
@@ -89,6 +90,54 @@ struct DecisionChange {
     game::KeyDecision row;
 };
 
+/// Landing removes the old edge. Keep its origin only for the day's battles and retreat choices.
+struct ArmyArrival {
+    std::size_t command_index = 0;
+    army::ArmyId army = 0;
+    ProvinceId from;
+};
+
+/// A siege actually removed at an accepted command boundary, before its participants disappear.
+struct SiegeEndChange {
+    std::size_t command_index = 0;
+    ProvinceId province;
+    DynastyId besieger;
+    DynastyId holder;
+    std::uint8_t end_kind = 0;
+};
+
+/// Immediate changes of the capital garrison. Routine moves and merges are not defeats.
+struct GuardChange {
+    std::size_t command_index = 0;
+    enum class Kind : std::uint8_t { Unreliable, Defeated } kind = Kind::Unreliable;
+};
+
+/// Home and victor are captured before an accepted order removes the last row of an insurgent force.
+struct RebelEndChange {
+    std::size_t command_index = 0;
+    ProvinceId province;
+    DynastyId by_house;
+    std::uint16_t lost_pm = 0;
+    bool suppressed = false;
+};
+
+/// Army identities before inline removal or after the assignment of a real muster site.
+/// Persisted commands reconstruct these transient rows, including casualties inside another order.
+struct ArmyChange {
+    std::size_t command_index = 0;
+    enum class Kind : std::uint8_t { Raised, Disbanded, Unreliable } kind = Kind::Raised;
+    ProvinceId province;
+    DynastyId owner;
+    CharacterId commander;
+    std::uint8_t value = 0;
+};
+
+/// Actual transitions only. The new state is part of the accepted command itself.
+struct FrontStateChange {
+    std::size_t command_index = 0;
+    std::uint8_t previous = 0;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -101,6 +150,12 @@ struct CommandChanges {
     std::vector<PlotChange> plots = {};
     std::vector<InvestigationChange> investigations = {};
     std::vector<AiChange> ai = {};
+    std::vector<ArmyArrival> arrivals = {};
+    std::vector<SiegeEndChange> siege_ends = {};
+    std::vector<GuardChange> guard_changes = {};
+    std::vector<RebelEndChange> rebel_ends = {};
+    std::vector<FrontStateChange> front_state_changes = {};
+    std::vector<ArmyChange> army_changes = {};
 };
 
 }  // namespace pat::sim

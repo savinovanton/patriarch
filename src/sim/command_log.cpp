@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "army/battle_io.hpp"
 #include "court_contender_io.hpp"
 
 namespace pat::sim {
@@ -150,6 +151,105 @@ struct Writer {
     void operator()(const cmd::AssignCommander& c) const {
         out.u32(c.army);
         out.u32(c.character.value());
+    }
+    void operator()(const cmd::OrderMove& c) const {
+        out.u32(c.army);
+        out.u32(c.target.value());
+        out.u8(c.append);
+    }
+    void operator()(const cmd::OrderSiege& c) const {
+        out.u32(c.army);
+        out.u32(c.province.value());
+        out.u8(c.mode);
+    }
+    void operator()(const cmd::AssignToFront& c) const {
+        out.u32(c.army);
+        out.u8(c.front);
+    }
+    void operator()(const cmd::RecallFromFront& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::SetFrontState& c) const {
+        out.u8(c.front);
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u8(static_cast<std::uint8_t>(c.state));
+        out.u16(static_cast<std::uint16_t>(c.reason));
+        out.i32(c.pressure);
+        out.i32(c.enemy);
+        out.i32(c.fatigue);
+        out.u32(c.losses);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+    }
+    void operator()(const cmd::SpawnInsurgents& c) const {
+        out.u32(c.province.value());
+        out.u32(c.incident_seq);
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u8(c.quality);
+        out.u8(c.capture_fortress);
+    }
+    void operator()(const cmd::SetFortress& c) const {
+        out.u32(c.province.value());
+        out.u8(c.level);
+        out.u8(static_cast<std::uint8_t>(c.holder));
+        out.u32(c.garrison);
+        out.u16(c.stores_days);
+        out.u16(c.wall_pm);
+        out.u8(c.mask);
+    }
+    void operator()(const cmd::AdvanceSiege& c) const {
+        out.u32(c.siege);
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.step));
+        out.u16(c.progress_pm);
+        out.u16(c.wall_pm);
+        out.u16(c.stores_days);
+        out.u8(static_cast<std::uint8_t>(c.stage));
+        out.u32(c.garrison_loss);
+        out.u8(static_cast<std::uint8_t>(c.end_kind));
+        if (c.losses.size() > army::kMaxArmies) {
+            out.u16(static_cast<std::uint16_t>(army::kMaxArmies + 1));
+            return;
+        }
+        out.u16(static_cast<std::uint16_t>(c.losses.size()));
+        for (const auto& entry : c.losses) {
+            out.u32(entry.army);
+            for (auto count : entry.loss)
+                out.u32(count);
+        }
+    }
+    void operator()(const cmd::StepArmy& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u32(c.to.value());
+        out.i32(c.arrive_on.days());
+        out.i32(c.supply_x100);
+    }
+    void operator()(const cmd::ResolveBattle& c) const {
+        out.u8(c.report ? 1 : 0);
+        if (c.report) {
+            detail::write_battle_report(out, *c.report);
+        }
+    }
+    void operator()(const cmd::ApplyArmyAttrition& c) const {
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        if (c.entries.size() > cmd::kMaxAttritionEntries) {
+            out.u8(static_cast<std::uint8_t>(cmd::kMaxAttritionEntries + 1));
+            return;
+        }
+        out.u8(static_cast<std::uint8_t>(c.entries.size()));
+        for (const auto& entry : c.entries) {
+            out.u32(entry.army);
+            for (auto count : entry.loss)
+                out.u32(count);
+            out.i32(entry.morale_delta);
+            out.i32(entry.supply_x100);
+            out.u8(entry.flags_set);
+            out.u8(entry.flags_clear);
+            out.u8(entry.arrears);
+        }
     }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
@@ -894,6 +994,177 @@ bool read_command(core::ByteReader& in, Command& out) {
             const auto id = in.u32();
             const auto character = CharacterId(in.u32());
             out.payload = cmd::AssignCommander{id, character};
+            break;
+        }
+        case CommandType::OrderMove: {
+            cmd::OrderMove c;
+            c.army = in.u32();
+            c.target = ProvinceId(in.u32());
+            c.append = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::OrderSiege: {
+            cmd::OrderSiege c;
+            c.army = in.u32();
+            c.province = ProvinceId(in.u32());
+            c.mode = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::AssignToFront: {
+            cmd::AssignToFront c;
+            c.army = in.u32();
+            c.front = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::RecallFromFront: {
+            cmd::RecallFromFront c;
+            c.army = in.u32();
+            const auto reason = in.u8();
+            if (reason < static_cast<std::uint8_t>(cmd::FrontRecall::Owner) ||
+                reason > static_cast<std::uint8_t>(cmd::FrontRecall::Peace))
+                return false;
+            c.reason = static_cast<cmd::FrontRecall>(reason);
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetFrontState: {
+            cmd::SetFrontState c;
+            c.front = in.u8();
+            const auto kind = in.u8();
+            if (kind < static_cast<std::uint8_t>(cmd::FrontStep::State) ||
+                kind > static_cast<std::uint8_t>(cmd::FrontStep::Adjust))
+                return false;
+            c.kind = static_cast<cmd::FrontStep>(kind);
+            const auto state = in.u8();
+            if (state < static_cast<std::uint8_t>(army::FrontState::Peace) ||
+                state > static_cast<std::uint8_t>(army::FrontState::Truce))
+                return false;
+            c.state = static_cast<army::FrontState>(state);
+            const auto reason = in.u16();
+            if (reason < static_cast<std::uint16_t>(cmd::FrontReason::Project) ||
+                reason > static_cast<std::uint16_t>(cmd::FrontReason::Threshold))
+                return false;
+            c.reason = static_cast<cmd::FrontReason>(reason);
+            c.pressure = in.i32();
+            c.enemy = in.i32();
+            c.fatigue = in.i32();
+            c.losses = in.u32();
+            const auto crossed = in.u8();
+            if (crossed != 0 && crossed != 1 && crossed != UINT8_MAX)
+                return false;
+            c.crossed = crossed == UINT8_MAX ? -1 : static_cast<std::int8_t>(crossed);
+            out.payload = c;
+            break;
+        }
+        case CommandType::SpawnInsurgents: {
+            cmd::SpawnInsurgents c;
+            c.province = ProvinceId(in.u32());
+            c.incident_seq = in.u32();
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.quality = in.u8();
+            c.capture_fortress = in.u8();
+            if (c.capture_fortress > 1)
+                return false;
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetFortress: {
+            cmd::SetFortress c;
+            c.province = ProvinceId(in.u32());
+            c.level = in.u8();
+            const auto holder = in.u8();
+            if (holder > static_cast<std::uint8_t>(army::FortHolder::Rebels))
+                return false;
+            c.holder = static_cast<army::FortHolder>(holder);
+            c.garrison = in.u32();
+            c.stores_days = in.u16();
+            c.wall_pm = in.u16();
+            c.mask = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::AdvanceSiege: {
+            cmd::AdvanceSiege c;
+            c.siege = in.u32();
+            c.province = ProvinceId(in.u32());
+            const auto step = in.u8();
+            if (step < static_cast<std::uint8_t>(cmd::SiegeStep::Start) ||
+                step > static_cast<std::uint8_t>(cmd::SiegeStep::End))
+                return false;
+            c.step = static_cast<cmd::SiegeStep>(step);
+            c.progress_pm = in.u16();
+            c.wall_pm = in.u16();
+            c.stores_days = in.u16();
+            const auto stage = in.u8();
+            if (stage > static_cast<std::uint8_t>(army::SiegeStage::Starving))
+                return false;
+            c.stage = static_cast<army::SiegeStage>(stage);
+            c.garrison_loss = in.u32();
+            const auto end_kind = in.u8();
+            if (end_kind > static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned))
+                return false;
+            c.end_kind = static_cast<cmd::SiegeEnd>(end_kind);
+            const auto count = in.u16();
+            if (count > army::kMaxArmies)
+                return false;
+            c.losses.resize(count);
+            for (auto& entry : c.losses) {
+                entry.army = in.u32();
+                for (auto& loss : entry.loss)
+                    loss = in.u32();
+            }
+            out.payload = std::move(c);
+            break;
+        }
+        case CommandType::StepArmy: {
+            cmd::StepArmy c;
+            c.army = in.u32();
+            c.kind = static_cast<cmd::ArmyStepKind>(in.u8());
+            c.to = ProvinceId(in.u32());
+            c.arrive_on = Date::from_days(in.i32());
+            c.supply_x100 = in.i32();
+            out.payload = c;
+            break;
+        }
+        case CommandType::ResolveBattle: {
+            const auto present = in.u8();
+            if (present > 1) {
+                return false;
+            }
+            cmd::ResolveBattle c;
+            if (present != 0) {
+                auto report = std::make_shared<army::BattleReport>();
+                if (!detail::read_battle_report(in, *report)) {
+                    return false;
+                }
+                c.report = std::move(report);
+            }
+            out.payload = std::move(c);
+            break;
+        }
+        case CommandType::ApplyArmyAttrition: {
+            cmd::ApplyArmyAttrition c;
+            c.province = ProvinceId(in.u32());
+            c.reason = static_cast<cmd::AttritionReason>(in.u8());
+            const auto count = in.u8();
+            if (count > cmd::kMaxAttritionEntries)
+                return false;
+            c.entries.resize(count);
+            for (auto& entry : c.entries) {
+                entry.army = in.u32();
+                for (auto& loss : entry.loss)
+                    loss = in.u32();
+                entry.morale_delta = in.i32();
+                entry.supply_x100 = in.i32();
+                entry.flags_set = in.u8();
+                entry.flags_clear = in.u8();
+                entry.arrears = in.u8();
+            }
+            out.payload = std::move(c);
             break;
         }
         case CommandType::SetProvinceOwner: {

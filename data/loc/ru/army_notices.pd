@@ -1,0 +1,15 @@
+format_version = 1
+
+ui.army.notice.battle_title = "Бой завершён: {place}"
+ui.army.notice.assault_title = "Штурм завершён: {place}"
+ui.army.notice.battle_summary = "{kind} · {left} — {right}\nПотери: {left_losses} / {right_losses}"
+ui.army.notice.battle_result = "Победитель: {winner}. Итог и потери сохранены в отчёте."
+ui.army.notice.uprising_title = "Восстание: {place}"
+ui.army.notice.uprising_summary = "В собственном владении {place} появились повстанцы. Численность: {strength}."
+ui.army.notice.uprising_result = "Повстанцы угрожают владению. Откройте место восстания на карте."
+ui.army.notice.arrears_title = "Задержано жалованье полка"
+ui.army.notice.arrears_summary = "{regiment} · {place}\nЗадолженность: {before} → {months} {months:plural(месяц|месяца|месяцев)}."
+ui.army.notice.arrears_result = "Задолженность жалованья увеличилась. Открытие полка не погашает долг."
+ui.army.notice.open_report = "Открыть отчёт"
+ui.army.notice.open_map = "Место восстания / карта"
+ui.army.notice.open_regiment = "Открыть полк"

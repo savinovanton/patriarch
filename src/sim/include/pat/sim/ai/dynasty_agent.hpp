@@ -5,6 +5,7 @@
 #include "pat/sim/command.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -14,6 +15,8 @@ namespace pat::sim::ai::runtime {
 inline constexpr std::uint16_t kSurveyStep = 1U << 15;
 
 void finish_survey(PlanFrame& frame);
+/// Keep the earlier family and court choices when a later domain runs out of work units.
+void defer_study(const PassContext&, PlanFrame&, PlannerId, GoalKind);
 
 /// Independent domains enumerate objects in key order. An interrupted scan owns no pointers into
 /// the simulation. The winning command is reconstructed by key, including after a saved partial pass.
@@ -46,6 +49,38 @@ void rank_candidate(const DecisionRules& input,
                     std::int32_t net,
                     Candidate candidate,
                     PlanFrame& frame);
+
+/// Compete for a goal shared by several planners. A suspended offer only retains its own
+/// key, so refreshing it must preserve the best candidate submitted by another domain.
+template <class Offer, class Assess = decltype(&Offer::assessment)>
+[[nodiscard]] const Offer* rank_offers(PassContext& context,
+                                       GoalKind goal,
+                                       PlanFrame& frame,
+                                       const std::vector<Offer>& offers,
+                                       Assess assess = &Offer::assessment) {
+    if (frame.cursor && frame.best_key == frame.cursor) {
+        frame.best_key = 0;
+        frame.best_tag = 0;
+        frame.best_score = 0;
+        frame.cursor = 0;
+    }
+    const Offer* chosen = nullptr;
+    for (const auto& offer : offers) {
+        const auto& candidate = std::invoke(assess, offer);
+        if (offer.goal != goal || context.cooling_down(goal, candidate.object))
+            continue;
+        rank_candidate(context.decision_rules(),
+                       context.goal_ap,
+                       context.ratings[goal_index(goal)].net,
+                       candidate,
+                       frame);
+        if (frame.best_key == candidate.object && frame.best_tag == candidate.tag)
+            chosen = &offer;
+    }
+    if (chosen)
+        frame.cursor = chosen->assessment.object;
+    return chosen;
+}
 
 /// Apply the same current-goal bias and costs during deliberation and a resumed opportunity scan.
 [[nodiscard]] Utility rate_goal(const PassContext& context,

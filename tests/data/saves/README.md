@@ -149,3 +149,13 @@ python tools/make_save_fixture --simcli "$schema26_checkout/out/win-msvc/tools/D
 ```
 
 В разделе 67 без оплаченного веса сохраняется прежняя запись. Тесты в `tests/court_save_test.cpp` отдельно проверяют старые услуги и сохранение уже оплаченного веса без повторной оплаты.
+
+## Схема 28 и ранения командиров
+
+Файл `27/m1_seed7_day365.psv` записал штатный `simcli` схемы 27 в сборке RelWithDebInfo до добавления сроков ранений. Хеш мира равен `0717ff68ab6a0170`. SHA-256 файла равен `5d09c2e33b78fc85576d97786185ce43c8917f30da9bb04486d22152854056a5`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema27_checkout/out/win-msvc/tools/RelWithDebInfo/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+`tests/army_save_test.cpp` загружает исходный образец схемы 18, сверяет хеш и восстанавливает срок ранения из отчёта о бое. Отдельная проверка заполняет всё кольцо следующими боями и загружает действующий срок из версии 2 раздела 102. Исходный образец остаётся прежним.

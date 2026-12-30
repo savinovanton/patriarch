@@ -3,6 +3,10 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
+#include "pat/sim/army/advisor.hpp"
+#include "pat/sim/army/rebels.hpp"
+#include "pat/sim/army/systems.hpp"
+#include "pat/sim/army/upkeep.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/crisis/agenda.hpp"
@@ -26,6 +30,7 @@
 #include <format>
 #include <utility>
 
+#include "campaign_army.hpp"
 #include "campaign_rules.hpp"
 
 namespace pat::content {
@@ -199,6 +204,20 @@ bool SessionContent::matches_crisis_hash(std::uint64_t saved) const noexcept {
     return saved == 0 || (campaign && campaign->crisis && campaign->crisis->hash() == saved);
 }
 
+bool SessionContent::matches_army_hash(std::uint64_t saved) const noexcept {
+    return army ? saved != 0 && army->rules_hash == saved : saved == 0;
+}
+
+bool SessionContent::army_hash_conflict(std::uint64_t saved_content,
+                                        std::uint64_t saved_army) const noexcept {
+    const bool comparable = saved_content == 0 || saved_content == content_hash || (army && saved_army != 0);
+    return comparable && !matches_army_hash(saved_army);
+}
+
+const sim::army::Routes* SessionContent::army_routes() const noexcept {
+    return army ? army->routes.get() : nullptr;
+}
+
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
     const auto& setup = world.game().setup;
     // The full M1 observer has the same crisis and rules hash as the playable
@@ -228,6 +247,9 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
     if (!ignore_hash && saved_hash != content_hash) {
         return std::format(
             "M1 save content hash mismatch: saved {:016x}, loaded {:016x}", saved_hash, content_hash);
+    }
+    if (world.army_enabled() != static_cast<bool>(army)) {
+        return "the save and the M1 military profile disagree";
     }
     if (traits) {
         for (const sim::CharacterId id : world.living()) {
@@ -272,6 +294,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     config.traits = content.traits;
     if (content.campaign) {
         config.process_start_date = true;
+        if (content.army) {
+            config.army_rules = content.army->rules;
+            config.army_routes = content.army->routes;
+        }
         config.founding_rules =
             std::shared_ptr<const sim::game::FoundingRules>(content.campaign, &content.campaign->founding);
         config.influence_rules = content.campaign->events.influence;
@@ -316,6 +342,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.campaign && content.campaign->crisis) {
         install_crisis_systems(simulation, *content.campaign, expenses);
     }
+    if (content.campaign && content.army) {
+        expenses.push_back(sim::army::make_army_expense_source(content.army->rules));
+    }
     if (content.has_content) {
         sim::economy::install_economy_systems(
             simulation, *content.economy_rules, nullptr, std::move(expenses));
@@ -333,6 +362,9 @@ sim::Simulation assemble_session(const SessionContent& content,
             simulation, content.court_rules, content.emperor_source, std::move(names), petitions);
     }
     if (content.campaign) {
+        if (content.army) {
+            sim::army::install_army_systems(simulation);
+        }
         if (content.campaign->crisis) {
             install_crisis_ledger_systems(simulation, content);
         }
@@ -340,6 +372,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.religion_rules) {
         sim::install_religion_systems(simulation, content.religion_rules);
+    }
+    if (content.campaign && content.army) {
+        sim::army::install_army_rebel_orders(simulation);
+        sim::army::install_army_ai_system(simulation);
     }
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(

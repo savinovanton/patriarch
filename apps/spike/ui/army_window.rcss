@@ -17,6 +17,7 @@
 #split { left: 1182dp; }
 #dismiss { left: 1524dp; }
 #history { top: 924dp; left: 156dp; width: 400dp; }
+#roster-return { top: 924dp; left: 1534dp; width: 320dp; }
 
 #portrait {
     left: 156dp; top: 334dp; width: 300dp; height: 390dp;

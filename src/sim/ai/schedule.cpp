@@ -4,6 +4,7 @@
 #include "pat/sim/ai/budget.hpp"
 #include "pat/sim/ai/command_sink.hpp"
 #include "pat/sim/ai/tier_period.hpp"
+#include "pat/sim/army/routes.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_matchmaker.hpp"
@@ -313,7 +314,9 @@ std::uint32_t run_day(const World& world,
                                     reserved_envoys);
             visited = tick.emitted.size();
         }
-        AiView view(world, row.dynasty, rules, content.marriage, nullptr, &content, reserved_envoys);
+        const auto* graph = content.army_routes ? &content.army_routes->graph() : nullptr;
+        AiView view(
+            world, row.dynasty, rules, content.marriage, graph, &content, reserved_envoys, &tick.emitted);
         runtime::DecisionLogWriter log(wu, rules.budget, before);
         runtime::CommandSink sink(
             world, row.dynasty, content, reservations, tick.emitted, log, attention.allowance);

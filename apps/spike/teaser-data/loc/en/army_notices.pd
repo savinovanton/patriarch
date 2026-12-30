@@ -1,0 +1,15 @@
+format_version = 1
+
+ui.army.notice.battle_title = "Battle concluded: {place}"
+ui.army.notice.assault_title = "Assault concluded: {place}"
+ui.army.notice.battle_summary = "{kind} · {left} — {right}\nLosses: {left_losses} / {right_losses}"
+ui.army.notice.battle_result = "Winner: {winner}. The outcome and losses are preserved in the report."
+ui.army.notice.uprising_title = "Uprising: {place}"
+ui.army.notice.uprising_summary = "Rebels appeared in your province of {place}. Strength: {strength}."
+ui.army.notice.uprising_result = "Rebels threaten the province. Open the uprising location on the map."
+ui.army.notice.arrears_title = "Regiment pay delayed"
+ui.army.notice.arrears_summary = "{regiment} · {place}\nPay arrears: {before} → {months} {months:plural(month|months)}."
+ui.army.notice.arrears_result = "Pay arrears increased. Opening the regiment does not settle the debt."
+ui.army.notice.open_report = "Open report"
+ui.army.notice.open_map = "Uprising location / map"
+ui.army.notice.open_regiment = "Open regiment"

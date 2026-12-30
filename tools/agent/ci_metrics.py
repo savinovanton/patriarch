@@ -7,14 +7,21 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from agent_status import CI_JOBS
+from agent_status import ASAN_JOBS, CI_JOBS, asan_jobs
 
-# Keep samples from before the Debug split and the earlier optimized logic split.
-# Metrics sample completed matrices; current merge checks still require all CI_JOBS.
+# Only the rolling report accepts past matrices. Merge checks require all current CI_JOBS.
+THREE_SHARD_ASAN_JOBS = asan_jobs(3)
+THREE_SHARD_ASAN_CI_JOBS = (CI_JOBS - ASAN_JOBS) | THREE_SHARD_ASAN_JOBS
+OPTIMIZED_LOGIC_SHARDS = frozenset({
+    "MSVC relwithdebinfo (logic 1/2)", "MSVC relwithdebinfo (logic 2/2)",
+})
 DEBUG_SHARD_JOBS = frozenset({"MSVC debug (logic)", "MSVC debug (interface and other checks)"})
-PREVIOUS_CI_JOBS = CI_JOBS - DEBUG_SHARD_JOBS
+SPLIT_DEBUG_CI_JOBS = (CI_JOBS - ASAN_JOBS - OPTIMIZED_LOGIC_SHARDS) | asan_jobs(2)
+PREVIOUS_CI_JOBS = SPLIT_DEBUG_CI_JOBS - DEBUG_SHARD_JOBS
 HISTORICAL_CI_JOBS = PREVIOUS_CI_JOBS - {"MSVC relwithdebinfo (logic)"}
-METRICS_CI_MATRICES = (CI_JOBS, PREVIOUS_CI_JOBS, HISTORICAL_CI_JOBS)
+METRICS_CI_MATRICES = (CI_JOBS, THREE_SHARD_ASAN_CI_JOBS, SPLIT_DEBUG_CI_JOBS,
+                      PREVIOUS_CI_JOBS, HISTORICAL_CI_JOBS)
+KNOWN_CI_JOBS = frozenset().union(*METRICS_CI_MATRICES)
 
 
 def minutes(start, end):
@@ -69,9 +76,8 @@ def collect():
     for r in sample:
         entries = pages(f"actions/runs/{r['id']}/jobs?per_page=100")[0]["jobs"]
         names = {j["name"] for j in entries}
-        # Split runs must include the aggregate and both shards; older subsets cannot complete them.
-        matrices = (CI_JOBS,) if names & DEBUG_SHARD_JOBS else METRICS_CI_MATRICES[1:]
-        if (any(expected <= names for expected in matrices)
+        # A partial rollout can contain a whole older matrix and some new shards.
+        if ((names & KNOWN_CI_JOBS) in METRICS_CI_MATRICES
                 and all(j["started_at"] and j["completed_at"] for j in entries)):
             jobs.extend((r, j) for j in entries)
     return {"since": since, "until": until, **report(runs, pulls, jobs)}

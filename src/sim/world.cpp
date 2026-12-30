@@ -23,9 +23,6 @@ using detail::rebuilt_birthday_due;
 
 constexpr core::Fixed32 kZero = core::Fixed32::zero();
 
-[[nodiscard]] core::Fixed32 clamp_skill(core::Fixed32 v) noexcept {
-    return std::clamp(v, kZero, kSkillMax);
-}
 [[nodiscard]] core::Fixed32 clamp_scale(core::Fixed32 v) noexcept {
     return std::clamp(v, kZero, kScaleMax);
 }
@@ -53,6 +50,10 @@ constexpr core::Fixed32 kZero = core::Fixed32::zero();
 }
 
 }  // namespace
+
+core::Fixed32 clamp_skill(core::Fixed32 value) noexcept {
+    return std::clamp(value, kZero, kSkillMax);
+}
 
 std::string ext_part_name(std::size_t number) {
     switch (static_cast<ExtPart>(number)) {

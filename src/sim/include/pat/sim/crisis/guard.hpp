@@ -20,21 +20,24 @@ namespace pat::sim::crisis {
                                                    const CourtRules& court,
                                                    const CrisisRules& rules,
                                                    std::int32_t shift_x100,
-                                                   economy::Breakdown* explanation = nullptr);
+                                                   economy::Breakdown* explanation = nullptr,
+                                                   const army::ArmyRules* military = nullptr);
 
 /// Internal hook for a bribe or a capital move. Pass preceding commands from the same batch.
 [[nodiscard]] cmd::SetGuardControl adjust_guard_control(const World& world,
                                                         const CourtRules& court,
                                                         const CrisisRules& rules,
                                                         std::int32_t delta_x100,
-                                                        std::span<const Command> earlier = {});
+                                                        std::span<const Command> earlier = {},
+                                                        const army::ArmyRules* military = nullptr);
 
 /// Decays the projected shift once and returns a command when the snapshot changes.
 [[nodiscard]] std::optional<cmd::SetGuardControl>
 monthly_guard_control(const World& world,
                       const CourtRules& court,
                       const CrisisRules& rules,
-                      std::span<const Command> earlier = {});
+                      std::span<const Command> earlier = {},
+                      const army::ArmyRules* military = nullptr);
 
 [[nodiscard]] core::Result<void, CommandError>
 validate_realm_command(const World& world, DynastyId actor, const cmd::SetGuardControl& command);

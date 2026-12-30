@@ -18,6 +18,8 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
     ArmySnapshot snapshot;
     OrderHandler order_handler;
     ReportHandler report_handler;
+    std::function<void()> return_handler;
+    std::function<void()> destination_handler;
     std::uint64_t serial = 0;
     std::optional<ArmyOrderRequest> pending;
     bool consumed = false;
@@ -182,13 +184,19 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
         order_handler(*pending);
     }
 
+    void exit_sheet() {
+        go("");
+        if (return_handler)
+            return_handler();
+    }
+
     void act(const std::string& action) {
         if (page.empty())
             return;
         if (busy) {
             if (action == "escape") {
                 busy = false;
-                go("");
+                exit_sheet();
             }
             return;
         }
@@ -196,7 +204,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
             if (show_back)
                 regiment();
             else
-                go("");
+                exit_sheet();
             return;
         }
         if (page == "regiment") {
@@ -214,6 +222,12 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
                     for (std::size_t i = 0; i < snapshot.previews.size(); ++i) {
                         if (snapshot.previews[i].kind == static_cast<ArmyOrderKind>(k))
                             options.push_back(i);
+                    }
+                    if (k == static_cast<std::size_t>(ArmyOrderKind::Move) && destination_handler &&
+                        std::ranges::all_of(
+                            options, [&](std::size_t i) { return snapshot.previews[i].target.empty(); })) {
+                        destination_handler();
+                        return;
                     }
                     choice = 0;
                     preview();
@@ -252,7 +266,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
                 return;
             preview();
         } else if (page == "receipt" && action == "confirm")
-            go("");
+            exit_sheet();
     }
 };
 
@@ -321,6 +335,7 @@ ArmyWindow::create(engine::UiContext& ui, const std::filesystem::path& document,
                   "prev",
                   "next",
                   "kind",
+                  "roster_return",
                   "portrait"},
                  *m)) {
         return Result::err(core::Error{98, "cannot open the army window"});
@@ -347,6 +362,7 @@ ArmyWindow::create(engine::UiContext& ui, const std::filesystem::path& document,
     m->fields["empty_message"] = m->text("empty");
     m->fields["open_report"] = m->text("open");
     m->fields["journal"] = m->text("journal");
+    m->fields["roster_return"] = m->text("back");
     m->fields["prev"] = m->text("prev");
     m->fields["next"] = m->text("next");
     return Result::ok(std::unique_ptr<ArmyWindow>(new ArmyWindow(std::move(m))));
@@ -359,6 +375,22 @@ void ArmyWindow::set_handlers(OrderHandler order, ReportHandler report) {
         impl_->history();
     if (impl_->page == "order")
         impl_->preview();
+}
+
+void ArmyWindow::set_return_handler(std::function<void()> handler) {
+    impl_->return_handler = std::move(handler);
+}
+
+void ArmyWindow::set_destination_handler(std::function<void()> handler) {
+    impl_->destination_handler = std::move(handler);
+}
+
+void ArmyWindow::show_destination(const ArmySnapshot& snapshot) {
+    show(snapshot);
+    if (impl_->page == "regiment" && std::ranges::any_of(snapshot.previews, [](const auto& item) {
+            return item.kind == ArmyOrderKind::Move && !item.target.empty();
+        }))
+        impl_->act("move");
 }
 
 void ArmyWindow::show(const ArmySnapshot& snapshot) {

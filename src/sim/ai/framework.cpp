@@ -81,11 +81,34 @@ EmitResult CommandSink::emit(CommandPayload payload,
         return EmitResult::Reserved;
     }
     std::vector<Reservation> needed(extra.begin(), extra.end());
+    const auto reserve_province = [&](ProvinceId province) {
+        if (province.valid()) {
+            needed.push_back({ObjKind::Province, province.value()});
+        }
+    };
+    const auto reserve_army = [&](army::ArmyId army) {
+        if (army != 0) {
+            needed.push_back({ObjKind::Army, army});
+        }
+    };
     std::visit(
         [&](const auto& c) {
             using C = std::decay_t<decltype(c)>;
             if constexpr (requires { c.province; }) {
-                needed.push_back({ObjKind::Province, c.province.value()});
+                reserve_province(c.province);
+            }
+            if constexpr (std::same_as<C, cmd::OrderMove>) {
+                reserve_province(c.target);
+            }
+            if constexpr (std::same_as<C, cmd::OrderMove> || std::same_as<C, cmd::OrderSiege> ||
+                          std::same_as<C, cmd::AssignToFront> || std::same_as<C, cmd::RecallFromFront> ||
+                          std::same_as<C, cmd::DisbandArmy> || std::same_as<C, cmd::AssignCommander> ||
+                          std::same_as<C, cmd::SplitArmy>) {
+                reserve_army(c.army);
+            }
+            if constexpr (std::same_as<C, cmd::MergeArmies>) {
+                reserve_army(c.into);
+                reserve_army(c.from);
             }
             if constexpr (requires { c.child; }) {
                 needed.push_back({ObjKind::Person, c.child.value()});
@@ -117,6 +140,9 @@ EmitResult CommandSink::emit(CommandPayload payload,
             }
         },
         command.payload);
+    std::ranges::sort(
+        needed, {}, [](const Reservation& resource) { return std::pair{resource.kind, resource.id}; });
+    needed.erase(std::unique(needed.begin(), needed.end()), needed.end());
     for (const Reservation& resource : needed) {
         if (std::ranges::find(reservations_.resources, resource) != reservations_.resources.end()) {
             entry.outcome = Outcome::Skipped;

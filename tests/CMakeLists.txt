@@ -5,8 +5,7 @@ find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 include(CTest)
 include(${doctest_DIR}/doctest.cmake)
 
-function(patriarch_configure_test_target target suite registration_test)
-    target_sources(${target} PRIVATE main.cpp)
+function(patriarch_configure_test_dependencies target)
     target_include_directories(${target} PRIVATE
         ${CMAKE_SOURCE_DIR}/src/content
         ${CMAKE_SOURCE_DIR}/src/mapdata
@@ -29,12 +28,22 @@ function(patriarch_configure_test_target target suite registration_test)
     patriarch_set_target_options(${target})
     patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
+endfunction()
 
-    # The companion MSVC job builds and discovers this executable with the same
-    # configuration. Leave it out of both ALL_BUILD and CTest in the UI job only.
-    if(PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic")
+function(patriarch_configure_test_target target suite registration_test)
+    target_sources(${target} PRIVATE main.cpp)
+    patriarch_configure_test_dependencies(${target})
+
+    # Companion jobs build and discover these executables in the same configuration.
+    # Skip both ALL_BUILD and CTest registration when a suite runs elsewhere.
+    if((PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic") OR
+       (PATRIARCH_CI_SEPARATE_UI AND suite STREQUAL "ui"))
         if(NOT MSVC OR NOT PATRIARCH_BUILD_ENGINE)
-            message(FATAL_ERROR "The MSVC companion job must include the UI suite")
+            message(FATAL_ERROR "Split test suites require an MSVC engine build")
+        endif()
+        if(PATRIARCH_CI_SEPARATE_UI AND
+           (NOT PATRIARCH_CI_SEPARATE_LOGIC OR NOT PATRIARCH_SANITIZE_ADDRESS OR NOT PATRIARCH_BUILD_TOOLS))
+            message(FATAL_ERROR "The separate tools job requires both companion ASan suites")
         endif()
         set_property(TARGET ${target} PROPERTY EXCLUDE_FROM_ALL TRUE)
         return()
@@ -64,10 +73,26 @@ endfunction()
 # main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before its first doctest include.
 set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
+# The corruption corpus and the five domain suites can land in different
+# shards. Their shared data builders contain no test registrations or main.
+add_library(patriarch_save_fixtures STATIC EXCLUDE_FROM_ALL
+    save_fixtures/court.cpp
+    save_fixtures/economy.cpp
+    save_fixtures/event.cpp
+    save_fixtures/family.cpp
+    save_fixtures/religion.cpp)
+patriarch_configure_test_dependencies(patriarch_save_fixtures)
+
 add_executable(patriarch_tests
     ai_framework_test.cpp
     ai_schedule_test.cpp
     ai_schedule_acceptance_test.cpp
+    ai_army_budget_test.cpp
+    ai_army_planner_test.cpp
+    ai_army_acceptance_test.cpp
+    campaign_army_test.cpp
+    army_calibration_metrics_test.cpp
+    army_calibration_acceptance_test.cpp
     ai_dynasty_planner_test.cpp
     ai_dynasty_acceptance_test.cpp
     ai_court_planner_test.cpp
@@ -214,12 +239,59 @@ add_executable(patriarch_tests
     game_state_test.cpp
     army_state_test.cpp
     army_commands_test.cpp
+    army_march_time_test.cpp
+    army_march_index_test.cpp
+    army_routes_test.cpp
+    army_movement_test.cpp
+    army_losses_test.cpp
+    army_attrition_log_test.cpp
+    army_supply_math_test.cpp
+    army_supply_test.cpp
+    army_upkeep_cost_test.cpp
+    army_pay_step_test.cpp
+    army_upkeep_test.cpp
+    army_battle_math_test.cpp
+    army_battle_wire_test.cpp
+    army_battle_replay_test.cpp
+    army_retreat_test.cpp
+    army_battle_test.cpp
+    army_siege_math_test.cpp
+    army_assault_force_test.cpp
+    army_assault_math_test.cpp
+    army_assault_test.cpp
+    army_siege_wire_test.cpp
+    army_siege_test.cpp
+    army_siege_event_test.cpp
+    army_insurgents_wire_test.cpp
+    army_rebel_math_test.cpp
+    army_rebel_routes_test.cpp
+    army_rebel_event_test.cpp
+    army_rebel_orders_test.cpp
+    army_rebel_test.cpp
+    army_uprising_acceptance_test.cpp
+    army_front_wire_test.cpp
+    army_battle_event_test.cpp
+    army_front_event_test.cpp
+    army_unit_event_test.cpp
+    army_front_math_test.cpp
+    army_front_orders_test.cpp
+    army_front_test.cpp
+    army_visibility_test.cpp
+    army_march_forecast_test.cpp
+    army_advisor_muster_test.cpp
+    army_advisor_test.cpp
+    army_advisor_system_test.cpp
+    army_guard_source_test.cpp
+    army_commander_test.cpp
+    army_crown_commanders_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
+    army_campaign_continuation_test.cpp
+    army_campaign_orders_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp
     court_appointment_test.cpp
@@ -244,6 +316,7 @@ add_executable(patriarch_tests
     dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
     golden_crisis_test.cpp
+    golden_army_test.cpp
     golden_court_test.cpp
     court_campaign_test.cpp
     golden_start_test.cpp
@@ -292,6 +365,9 @@ add_executable(patriarch_tests
     ai_event_changes_test.cpp
     event_ai_actions_test.cpp
     event_ai_script_test.cpp
+    event_army_effects_test.cpp
+    event_army_script_test.cpp
+    event_army_triggers_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp
@@ -318,7 +394,6 @@ add_executable(patriarch_tests
     names_test.cpp
     opinion_test.cpp
     province_bindings_test.cpp
-    session_assembly_test.cpp
     session_assembly_test.cpp
     pd_parser_test.cpp
     profile_test.cpp
@@ -354,8 +429,40 @@ if(PATRIARCH_BUILD_TOOLS)
     target_link_libraries(patriarch_tests PRIVATE patriarch::contentlint)
 endif()
 
+target_link_libraries(patriarch_tests PRIVATE patriarch_save_fixtures)
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
 target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
+
+# Each split MSVC job compiles half the logic translation units. Keep the
+# simcli implementation files available to both halves. main.cpp is added below.
+if(DEFINED PATRIARCH_CI_LOGIC_SHARD)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_BUILD_ENGINE OR
+       PATRIARCH_CI_SEPARATE_LOGIC OR
+       NOT PATRIARCH_CI_LOGIC_SHARD MATCHES "^[12]$")
+        message(FATAL_ERROR "Logic sharding requires MSVC standalone tests and shard 1 or 2")
+    endif()
+    if(PATRIARCH_SANITIZE_ADDRESS)
+        set(logic_shard_config Debug)
+    else()
+        set(logic_shard_config RelWithDebInfo)
+    endif()
+    get_target_property(logic_sources patriarch_tests SOURCES)
+    list(REMOVE_DUPLICATES logic_sources)
+    set(logic_half 1)
+    set(selected_sources "")
+    foreach(source IN LISTS logic_sources)
+        if(source MATCHES "[.]cpp$" AND NOT source MATCHES "(^|/)tools/simcli/")
+            if(NOT logic_half EQUAL PATRIARCH_CI_LOGIC_SHARD)
+                # Other configurations in the multi-config tree retain the full suite.
+                cmake_path(ABSOLUTE_PATH source OUTPUT_VARIABLE full_source)
+                set(source "$<$<NOT:$<CONFIG:${logic_shard_config}>>:${full_source}>")
+            endif()
+            math(EXPR logic_half "3 - ${logic_half}")
+        endif()
+        list(APPEND selected_sources "${source}")
+    endforeach()
+    set_property(TARGET patriarch_tests PROPERTY SOURCES "${selected_sources}")
+endif()
 patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registration)
 
 if(PATRIARCH_BUILD_ENGINE)
@@ -364,6 +471,10 @@ if(PATRIARCH_BUILD_ENGINE)
         action_feedback_test.cpp
         action_view_test.cpp
         army_window_test.cpp
+        army_dispatch_window_test.cpp
+        army_map_window_test.cpp
+        army_muster_window_test.cpp
+        army_roster_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
         bird_flocks_test.cpp
@@ -390,6 +501,9 @@ if(PATRIARCH_BUILD_ENGINE)
         family_tree_layout_test.cpp
         family_tree_window_test.cpp
         crisis_notice_window_test.cpp
+        army_windows_test.cpp
+        ../apps/spike/army_windows.cpp
+        ../apps/spike/army_orders_review.cpp
         crisis_windows_test.cpp
         ../apps/spike/crisis_windows.cpp
         goal_window_test.cpp
@@ -450,6 +564,16 @@ if(PATRIARCH_BUILD_ENGINE)
         save_recovery_test.cpp
         campaign_start_test.cpp
         campaign_menu_test.cpp
+        army_commander_view_test.cpp
+        army_map_view_test.cpp
+        army_move_view_test.cpp
+        army_order_view_test.cpp
+        army_reports_test.cpp
+        army_siege_view_test.cpp
+        army_view_test.cpp
+        army_muster_view_test.cpp
+        army_notices_test.cpp
+        army_roster_test.cpp
         campaign_views_test.cpp
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp

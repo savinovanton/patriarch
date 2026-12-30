@@ -582,15 +582,15 @@ struct VmHost {
 | 118 | `on_claim_changed` | `claimant → character`, `house → dynasty` | `emperor` | `1 заявлена / 2 отозвана / 3 поддержка / 4 снята` | журнал: `PressClaim`, `WithdrawClaim`, `SupportClaim` | E12-T08 | после T08 |
 | 119 | `on_suspicion_threshold` | `dynasty` | — | `±1` по полосе | журнал: `AdjustSuspicion` с `crossed ≠ 0` | E12-T10 | после T10 |
 | 120…122 | `on_scheme_started`, `on_scheme_discovered`, `on_scheme_completed` | зарезервировано | | | схемы | E14 | резерв |
-| 130 | `on_battle_resolved` | `province` | `attacker_house`, `defender_house → dynasty`, `winner_commander`, `loser_commander → character` | `winner_side + 256·kind`, номер отчёта — `param2` | журнал: `ResolveBattle` | E16-T16 | после T16 |
-| 131 | `on_siege_end` | `province` | `besieger_house`, `holder_house → dynasty` | вид конца 1…4 | журнал: `AdvanceSiege{End}` | E16-T16 | после T16 |
-| 132 | `on_front_state_changed` | `realm` | — | новое состояние `+ 256·прежнее` | журнал: `SetFrontState{State}` | E16-T16 | после T16 |
-| 133 | `on_front_threshold` | `realm` | — | `+1` поражение / `−1` успех | журнал: `SetFrontState{Monthly}` с `crossed ≠ 0` | E16-T16 | после T16 |
-| 134 | `on_army_raised` | `province`, `owner → dynasty` | `commander → character` | тег армии | журнал: `RaiseArmy`, `SpawnInsurgents` | E16-T16 | после T16 |
-| 135 | `on_army_disbanded` | `province`, `owner → dynasty` | — | причина | журнал: `DisbandArmy` | E16-T16 | после T16 |
-| 136 | `on_army_unreliable` | `province`, `owner → dynasty` | — | месяцев задолженности | журнал: `ApplyArmyAttrition{reason = 2}` с флагом | E16-T16 | после T16 |
-| 137 | `on_commander_fate` | `commander → character`, `house → dynasty` | `province` | 1 ранен / 2 погиб | журнал: `ResolveBattle` | E16-T16 | после T16 |
-| 138 | `on_rebels_defeated` | `province` | `by_house → dynasty` | доля потерь повстанцев, ‰ | журнал: `DisbandArmy{3, 4}` повстанцев | E16-T16 | после T16 |
+| 130 | `on_battle_resolved` | `province` | `attacker_house`, `defender_house → dynasty`, `winner_commander`, `loser_commander → character` | `winner_side + 256·kind`, номер отчёта — `param2` | журнал: `ResolveBattle` | E16-T16 | подключено |
+| 131 | `on_siege_end` | `province` | `besieger_house`, `holder_house → dynasty` | вид конца 1…4 | журнал: `AdvanceSiege{End}` | E16-T16 | подключено |
+| 132 | `on_front_state_changed` | `realm` | — | новое состояние `+ 256·прежнее` | журнал: `SetFrontState{State}` | E16-T16 | подключено |
+| 133 | `on_front_threshold` | `realm` | — | `+1` поражение / `−1` успех | журнал: `SetFrontState{Monthly}` с `crossed ≠ 0` | E16-T16 | подключено |
+| 134 | `on_army_raised` | `province` | `owner → dynasty`, `commander → character` | тег армии | журнал: `RaiseArmy`, `SpawnInsurgents` | E16-T16 | подключено |
+| 135 | `on_army_disbanded` | `province` | `owner → dynasty` | причина | удаление армии, в том числе по итогам потерь | E16-T16 | подключено |
+| 136 | `on_army_unreliable` | `province` | `owner → dynasty` | месяцев задолженности | первое появление флага при недоплате у сохранившегося полка | E16-T16 | подключено |
+| 137 | `on_commander_fate` | `commander → character` | `house → dynasty`, `province` | 1 ранен / 2 погиб | журнал: `ResolveBattle` | E16-T16 | подключено |
+| 138 | `on_rebels_defeated` | `province` | `by_house → dynasty` | доля потерь повстанцев, ‰ | поражение или распад отряда, в исходном уезде | E16-T16 | подключено |
 | 139 | — | зарезервировано | | | | E16 | резерв (M2: `on_army_mutiny`) |
 | 140 | `on_treaty_signed` | `party_a`, `party_b → dynasty` | — | вид договора + 256·номер (младшие 16 бит) | журнал дипломатии: `Signed` | E15-T13 | после T13 |
 | 141 | `on_treaty_broken` | `breaker`, `victim → dynasty` | — | вид + 256·причина нарушения | журнал дипломатии: `Broken` | E15-T13 | после T13 |

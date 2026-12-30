@@ -1,0 +1,14 @@
+format_version = 1
+
+army.siege.progress = "Weekly siege progress"
+army.siege.infantry = "Infantry"
+army.siege.cavalry = "Cavalry"
+army.siege.artillery = "Artillery"
+army.siege.irregular = "Irregular troops"
+army.siege.defence = "Fortress level"
+army.siege.walls = "Walls"
+army.siege.garrison = "Garrison"
+army.siege.progress_limit = "Progress limit at 1000‰"
+army.siege.assault = "Assault success chance"
+army.siege.assault_multiplier = "Assault casualty multiplier"
+army.siege.assault_ready = "Assault eligibility"

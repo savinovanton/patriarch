@@ -1,0 +1,16 @@
+format_version = 1
+
+ui.army.report.kind.field = "Field battle"
+ui.army.report.kind.assault = "Assault"
+ui.army.report.kind.relief = "Relief battle"
+ui.army.report.fate.unharmed = "Unharmed"
+ui.army.report.fate.wounded = "Wounded"
+ui.army.report.fate.killed = "Killed"
+ui.army.front.state.peace = "Peace"
+ui.army.front.state.tension = "Tension"
+ui.army.front.state.war = "War"
+ui.army.front.state.truce = "Truce"
+ui.army.front.call.none = "No contingent summoned"
+ui.army.front.call.fulfilled = "Contingent deployed"
+ui.army.front.call.pending = "Contingent awaited"
+ui.army.front.call.overdue = "Contingent overdue"

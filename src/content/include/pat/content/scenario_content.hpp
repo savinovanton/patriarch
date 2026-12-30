@@ -132,6 +132,7 @@ struct ScenarioDefinition {
 [[nodiscard]] std::span<const AiAgentDefinition>
 scenario_agents(const ScenarioDefinition& definition) noexcept;
 [[nodiscard]] const ArmyContent* scenario_army(const ScenarioDefinition& definition) noexcept;
+[[nodiscard]] bool scenario_war(const ScenarioDefinition& definition) noexcept;
 
 using ScenarioResult = core::Result<ScenarioDefinition, std::vector<data::LoadError>>;
 

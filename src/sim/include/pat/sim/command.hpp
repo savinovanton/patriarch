@@ -29,6 +29,9 @@ class FaithPolicy;
 class EmperorSource;
 struct CommandChanges;
 struct ServantNames;
+namespace army {
+class Routes;
+}
 namespace game {
 struct FoundingRules;
 struct GameRules;
@@ -161,6 +164,17 @@ enum class CommandType : std::uint16_t {
     MergeArmies = 178,
     SplitArmy = 179,
     AssignCommander = 180,
+    OrderMove = 181,
+    OrderSiege = 182,
+    AssignToFront = 183,
+    RecallFromFront = 184,
+    StepArmy = 185,
+    ResolveBattle = 186,
+    AdvanceSiege = 187,
+    SpawnInsurgents = 188,
+    SetFrontState = 189,
+    ApplyArmyAttrition = 190,
+    SetFortress = 191,
     ConfigureAgent = 192,
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
@@ -572,6 +586,8 @@ struct SetEmperorAgenda {
 struct SetGuardControl {
     static constexpr std::uint16_t kMonthly = 0;
     static constexpr std::uint16_t kShift = 1;
+    static constexpr std::uint16_t kUnreliable = 20;
+    static constexpr std::uint16_t kDestroyed = 21;
     std::int32_t value_x100 = 0;
     std::int32_t shift_x100 = 0;
     std::uint16_t reason = kMonthly;
@@ -1463,6 +1479,17 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::MergeArmies,
                                     cmd::SplitArmy,
                                     cmd::AssignCommander,
+                                    cmd::OrderMove,
+                                    cmd::OrderSiege,
+                                    cmd::AssignToFront,
+                                    cmd::RecallFromFront,
+                                    cmd::StepArmy,
+                                    cmd::ResolveBattle,
+                                    cmd::AdvanceSiege,
+                                    cmd::SpawnInsurgents,
+                                    cmd::SetFrontState,
+                                    cmd::ApplyArmyAttrition,
+                                    cmd::SetFortress,
                                     cmd::ConfigureAgent,
                                     cmd::AgentDeliberated,
                                     cmd::AgentCommandRejected,
@@ -1555,6 +1582,7 @@ struct CommandContent {
     /// Null uses the default diplomacy balance.
     const diplomacy::DiplomacyRules* diplomacy = nullptr;
     const army::ArmyRules* army = nullptr;
+    const army::Routes* army_routes = nullptr;
     const crisis::CrisisRules* crisis = nullptr;
     const ai::AiRules* ai = nullptr;
     /// Prices of influence payments; null uses InfluenceRules::defaults().
