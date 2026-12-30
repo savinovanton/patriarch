@@ -26,6 +26,8 @@ endfunction()
 
 patriarch_benchmark_group(patriarch_sim_model world
     world ai/rules events/catalog)
+patriarch_benchmark_group(patriarch_sim_model events_catalog_army
+    events/catalog_army_effects events/catalog_army_triggers)
 patriarch_benchmark_group(patriarch_sim_model world_ai
     world_ai army/province_graph events/catalog_character)
 patriarch_benchmark_group(patriarch_sim_model world_court
@@ -66,6 +68,8 @@ foreach(ai_target IN ITEMS patriarch_sim_ai patriarch_sim_decisions)
         ai/commands ai/text ai/invariants)
     patriarch_benchmark_group(${ai_target} ai_command_io
         ai/command_io ai/framework ai/view)
+    patriarch_benchmark_group(${ai_target} ai_army
+        ai/army_view ai/planners/army)
 endforeach()
 patriarch_benchmark_group(patriarch_sim_decisions court_text
     court_text court_invariants crisis_invariants)
@@ -98,10 +102,29 @@ patriarch_benchmark_group(patriarch_sim_events events_realm_triggers
     events/realm_triggers events/option_preview events/world_host)
 patriarch_benchmark_group(patriarch_sim_events events_crisis
     events/crisis events/state_effects events/effects)
+patriarch_benchmark_group(patriarch_sim_events events_army
+    events/army_effects events/army_front_effects events/army_triggers)
 
 foreach(army_target IN ITEMS patriarch_sim_army patriarch_sim)
     patriarch_benchmark_group(${army_target} army_commands
         army/commands army/invariants army/path_finder)
+    # Keep army/systems separate and the local scale helpers in distinct groups.
+    patriarch_benchmark_group(${army_target} army_advisor
+        army/advisor army/advisor_muster army/advisor_snapshot army/advisor_system)
+    patriarch_benchmark_group(${army_target} army_battle
+        army/battle_math army/battle army/battle_system army/assault)
+    patriarch_benchmark_group(${army_target} army_siege
+        army/siege_math army/assault_force army/siege_orders army/siege)
+    patriarch_benchmark_group(${army_target} army_supply
+        army/attrition army/payroll_rows army/supply_math army/supply)
+    patriarch_benchmark_group(${army_target} army_front
+        army/front_math army/front army/guard_source army/crown_commanders)
+    patriarch_benchmark_group(${army_target} army_rebels
+        army/rebel_math army/rebel_orders army/rebels)
+    patriarch_benchmark_group(${army_target} army_movement
+        army/movement army/march_time army/routes)
+    patriarch_benchmark_group(${army_target} army_upkeep
+        army/losses army/upkeep_cost army/upkeep)
 endforeach()
 patriarch_benchmark_group(patriarch_sim diplomacy_opinion
     diplomacy/opinion diplomacy/relations relations_causes)

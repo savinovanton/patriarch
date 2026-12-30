@@ -462,9 +462,10 @@ add_library(patriarch_sim_model STATIC
 add_library(patriarch::sim_model ALIAS patriarch_sim_model)
 patriarch_configure_sim_target(patriarch_sim_model)
 
-if(MSVC)
-    # A single Debug COFF archive no longer fits lib.exe's 32-bit file offsets (LNK1248).
-    # Partition the source list once. Keep non-Windows archive extraction unchanged.
+# Keep the large runtime objects outside the main archive. MSVC hit the COFF
+# offset limit (LNK1248) and GNU ranlib rejected the combined Linux Tracy archive.
+set(sim_object_modules "")
+if(MSVC OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
     set(sim_runtime ${sim_sources})
     list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
     set(sim_events ${sim_sources})
@@ -493,7 +494,7 @@ add_library(patriarch::sim ALIAS patriarch_sim)
 patriarch_configure_sim_target(patriarch_sim)
 target_link_libraries(patriarch_sim PUBLIC patriarch::sim_model)
 
-if(MSVC)
+if(sim_object_modules)
     # Only final link steps consume these objects. Adding them to the static library's own
     # sources or implementation dependencies would put them back into the oversized archive.
     foreach(module IN LISTS sim_object_modules)

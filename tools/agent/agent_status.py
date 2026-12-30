@@ -81,10 +81,12 @@ CI_JOBS = frozenset({
     "clang-format", "asset license registry", "contentlint (data/ and localisation)",
     "MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)",
     "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
+    "MSVC relwithdebinfo (logic 1/2)", "MSVC relwithdebinfo (logic 2/2)",
     "clang-cl debug", "clang-cl relwithdebinfo",
     "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
     "Linux gcc Tracy client", "clang-tidy (report only)",
-    "MSVC AddressSanitizer (shard 1/2)", "MSVC AddressSanitizer (shard 2/2)",
+    "MSVC AddressSanitizer (shard 1/3)", "MSVC AddressSanitizer (shard 2/3)",
+    "MSVC AddressSanitizer (shard 3/3)",
 })
 
 

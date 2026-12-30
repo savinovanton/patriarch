@@ -30,11 +30,16 @@ function(patriarch_configure_test_target target suite registration_test)
     patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
 
-    # The companion MSVC job builds and discovers this executable with the same
-    # configuration. Leave it out of both ALL_BUILD and CTest in the UI job only.
-    if(PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic")
+    # Companion jobs build and discover these executables in the same configuration.
+    # Skip both ALL_BUILD and CTest registration when a suite runs elsewhere.
+    if((PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic") OR
+       (PATRIARCH_CI_SEPARATE_UI AND suite STREQUAL "ui"))
         if(NOT MSVC OR NOT PATRIARCH_BUILD_ENGINE)
-            message(FATAL_ERROR "The MSVC companion job must include the UI suite")
+            message(FATAL_ERROR "Split test suites require an MSVC engine build")
+        endif()
+        if(PATRIARCH_CI_SEPARATE_UI AND
+           (NOT PATRIARCH_CI_SEPARATE_LOGIC OR NOT PATRIARCH_SANITIZE_ADDRESS OR NOT PATRIARCH_BUILD_TOOLS))
+            message(FATAL_ERROR "The separate tools job requires both companion ASan suites")
         endif()
         set_property(TARGET ${target} PROPERTY EXCLUDE_FROM_ALL TRUE)
         return()
@@ -376,7 +381,6 @@ add_executable(patriarch_tests
     opinion_test.cpp
     province_bindings_test.cpp
     session_assembly_test.cpp
-    session_assembly_test.cpp
     pd_parser_test.cpp
     profile_test.cpp
     replay_test.cpp
@@ -413,6 +417,32 @@ endif()
 
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
 target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
+
+# Each optimized MSVC job compiles half the logic translation units. Keep the
+# simcli implementation files available to both halves. main.cpp is added below.
+if(DEFINED PATRIARCH_CI_LOGIC_SHARD)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_SANITIZE_ADDRESS OR
+       PATRIARCH_BUILD_ENGINE OR PATRIARCH_CI_SEPARATE_LOGIC OR
+       NOT PATRIARCH_CI_LOGIC_SHARD MATCHES "^[12]$")
+        message(FATAL_ERROR "Logic sharding requires MSVC standalone tests and shard 1 or 2")
+    endif()
+    get_target_property(logic_sources patriarch_tests SOURCES)
+    list(REMOVE_DUPLICATES logic_sources)
+    set(logic_half 1)
+    set(selected_sources "")
+    foreach(source IN LISTS logic_sources)
+        if(source MATCHES "[.]cpp$" AND NOT source MATCHES "(^|/)tools/simcli/")
+            if(NOT logic_half EQUAL PATRIARCH_CI_LOGIC_SHARD)
+                # Other configurations in the multi-config tree retain the full suite.
+                cmake_path(ABSOLUTE_PATH source OUTPUT_VARIABLE full_source)
+                set(source "$<$<NOT:$<CONFIG:RelWithDebInfo>>:${full_source}>")
+            endif()
+            math(EXPR logic_half "3 - ${logic_half}")
+        endif()
+        list(APPEND selected_sources "${source}")
+    endforeach()
+    set_property(TARGET patriarch_tests PROPERTY SOURCES "${selected_sources}")
+endif()
 patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registration)
 
 if(PATRIARCH_BUILD_ENGINE)
