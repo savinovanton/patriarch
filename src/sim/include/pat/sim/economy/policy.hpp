@@ -36,6 +36,10 @@ struct ProvinceReligionEffects;
 /// number that is already set is a no-op. Without economy: nothing.
 void bind_policy_levels(World& world, const EconomyRules& rules) noexcept;
 
+/// Initial house estates follow their dynasty until a local decree replaces either column.
+/// Crown and other owner kinds keep their local policies. Unknown provinces are ignored.
+void inherit_province_policies(World& world, ProvinceId province) noexcept;
+
 /// A dynasty's chosen level, or the configured default when no choice exists.
 [[nodiscard]] std::uint8_t
 dynasty_tax_level(const World& world, const EconomyRules& rules, DynastyId dynasty) noexcept;

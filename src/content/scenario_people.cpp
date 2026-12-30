@@ -93,6 +93,7 @@ data::ObjectSchema person_schema() {
     person.optional("education", Type::block(std::move(education)));
     person.optional("heir", Type::boolean());
     person.optional("historical", Type::boolean());
+    person.optional("piety", Type::integer(0, 100));
     return person;
 }
 
@@ -390,6 +391,9 @@ private:
         }
         if (const auto* historical = detail::value_of<bool>(fields, "historical")) {
             person.historical = *historical;
+        }
+        if (const auto* piety = detail::value_of<std::int64_t>(fields, "piety")) {
+            person.piety = core::Fixed32::from_int(static_cast<std::int32_t>(*piety));
         }
 
         person.father = read_link(object, house, fields, "father");
@@ -813,6 +817,7 @@ private:
         init.mother = resolve_parent(person.mother);
         init.legitimacy = person.status;
         init.education = person.education;
+        init.piety = person.piety.value_or(core::Fixed32::zero());
         if ((person.father && !init.father.valid()) || (person.mother && !init.mother.valid())) {
             return;
         }

@@ -25,6 +25,12 @@ struct FoundingRules {
     std::vector<std::array<std::uint16_t, kTraitSlots>> looks;
     core::StringId custom_name;
     std::uint16_t coat_count = 1;
+    /// Versioned M1 initialization: estates inherit house policies and unspecified piety is neutral.
+    bool inherited_opening = false;
+
+    [[nodiscard]] core::Fixed32 opening_piety() const noexcept {
+        return inherited_opening ? core::Fixed32::from_int(50) : core::Fixed32::zero();
+    }
 };
 
 [[nodiscard]] CharacterId create_founding_family(World& world,

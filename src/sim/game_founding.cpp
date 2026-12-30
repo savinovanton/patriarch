@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/economy/policy.hpp"
 #include "pat/sim/game/founding.hpp"
 
 #include <algorithm>
@@ -66,6 +67,8 @@ bool found(World& world, const cmd::FoundDynasty& command, const FoundingRules& 
 
     // Use the ordinary owner transition: the economy and court maintain their derived rows there.
     world.set_province_owner(command.province, dynasty);
+    if (rules.inherited_opening)
+        economy::inherit_province_policies(world, command.province);
     if (!world.set_initial_treasury(economy::AccountRef::of(dynasty), kFoundingTreasuryKop))
         return false;
     world.add_honor(dynasty, 50);

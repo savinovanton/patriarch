@@ -16,6 +16,7 @@
 #include "pat/data/scenario_schemas.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/economy/policy.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/influence_systems.hpp"
 #include "pat/sim/relations_systems.hpp"
@@ -243,6 +244,10 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
         auto profile = std::make_shared<SessionContent>(content);
         profile->content_hash = registry.content_hash_excluding(excluded);
         profile->replay_id = replay_id(profile->content_hash);
+        auto historical_campaign = std::make_shared<CampaignRules>(*profile->campaign);
+        historical_campaign->original_roster =
+            std::ranges::find(excluded, data::kScenarioBranchKind) != excluded.end();
+        profile->campaign = std::move(historical_campaign);
         return profile;
     };
     std::shared_ptr<SessionContent> original_roster;
@@ -257,7 +262,43 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
     }
     if (original_roster)
         content.legacy_campaign = std::move(original_roster);
+
+    // A data pack without scenario_war predates all military starts. It must still be able
+    // to produce its original world and replay, even when opened without an existing save.
+    if (!scenario_war(definition))
+        return Result::ok(std::move(content));
+
+    // Keep every published identity intact. The new initialization is part of compatibility,
+    // even though it changes neither the serialized World layout nor the command format.
+    content.legacy_campaign = std::make_shared<const SessionContent>(content);
+    auto current_campaign = std::make_shared<CampaignRules>(*content.campaign);
+    current_campaign->founding.inherited_opening = true;
+    content.campaign = std::move(current_campaign);
+    core::HashStream opening_hash;
+    opening_hash.u64(core::fnv1a64("m1.campaign.opening.v1"));
+    opening_hash.u64(content.content_hash);
+    content.content_hash = opening_hash.value();
+    content.replay_id = replay_id(content.content_hash);
     return Result::ok(std::move(content));
+}
+
+void install_campaign_opening(const ScenarioDefinition& definition,
+                              ScenarioPeopleSetup& setup,
+                              const sim::game::FoundingRules& rules) {
+    if (!rules.inherited_opening)
+        return;
+    auto& world = setup.world;
+    for (std::size_t p = 0; p < world.provinces().size(); ++p) {
+        sim::economy::inherit_province_policies(world, sim::ProvinceId(static_cast<std::uint32_t>(p)));
+    }
+    for (const auto& house : definition.houses) {
+        for (const auto& person : house.people) {
+            if (!person.piety) {
+                world.set_character_piety(setup.people.at(house.key + "." + person.key),
+                                          rules.opening_piety());
+            }
+        }
+    }
 }
 
 void install_campaign_house_systems(sim::Simulation& simulation, const CampaignRules& campaign) {

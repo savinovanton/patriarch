@@ -47,6 +47,7 @@ struct ScenarioPerson {
     sim::Legitimacy status = sim::Legitimacy::Legitimate;
     std::optional<std::array<core::Fixed32, sim::kSkillCount>> skills;
     std::optional<std::array<std::uint16_t, sim::kTraitSlots>> traits;
+    std::optional<core::Fixed32> piety;
     sim::Education education;
     bool head = false;
     bool heir = false;
