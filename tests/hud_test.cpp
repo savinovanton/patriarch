@@ -867,6 +867,76 @@ TEST_CASE("HUD: warnings, influence notices and piety hint follow the active sna
     CHECK_FALSE(fx.by_id("influence-notice")->IsVisible());
 }
 
+TEST_CASE("HUD: treasury shortcut requires a ready resource and handler and consumes the click") {
+    if (!fonts_ok()) {
+        return;
+    }
+    auto snapshot = pat::ui::make_test_hud();
+    HudFixture fx(pat::test::ui_localizer(), snapshot);
+    auto& hud = *fx.hud;
+    int opened = 0;
+    int navigated = 0;
+    hud.set_active_nav("court");
+    hud.set_nav_available("treasury", true);
+    hud.set_nav_handler([&](const std::string&) { ++navigated; });
+    const auto click_treasury = [&] {
+        auto* resource = fx.by_id("res-treasury");
+        const auto x = resource->GetAbsoluteLeft() + resource->GetOffsetWidth() * 0.5f;
+        const auto y = resource->GetAbsoluteTop() + resource->GetOffsetHeight() * 0.5f;
+        fx.ui->handle_event(event::MouseMove{x, y, 0, 0});
+        fx.ui->update();
+        CHECK(fx.ui->mouse_over_ui());
+        CHECK(fx.ui->handle_event(event::MouseButton{1, true, 1, x, y}));
+        CHECK(fx.ui->handle_event(event::MouseButton{1, false, 1, x, y}));
+        fx.ui->update();
+    };
+
+    click_treasury();
+    CHECK(opened == 0);
+    CHECK_FALSE(fx.by_id("influence-history")->IsVisible());
+    hud.set_treasury_handler([&] { ++opened; });
+    for (const char* key : {"res-prestige", "res-piety", "res-militia", "res-suspicion"}) {
+        fx.click(key);
+    }
+    CHECK(opened == 0);
+    click_treasury();
+    CHECK(opened == 1);
+    CHECK(navigated == 0);
+    CHECK(hud.active_nav() == "court");
+    CHECK_FALSE(fx.by_id("influence-history")->IsVisible());
+
+    fx.click("res-influence");
+    REQUIRE(fx.by_id("influence-history")->IsVisible());
+    click_treasury();
+    CHECK(opened == 2);
+    CHECK(fx.by_id("influence-history")->IsVisible());
+    fx.click("res-influence");
+    CHECK_FALSE(fx.by_id("influence-history")->IsVisible());
+
+    snapshot.resources[0].ready = false;
+    hud.set_snapshot(snapshot);
+    fx.ui->update();
+    CHECK(fx.by_id("res-treasury")->IsClassSet("unavailable"));
+    click_treasury();
+    CHECK(opened == 2);
+    fx.click("nav-treasury");
+    CHECK(navigated == 1);
+    CHECK(opened == 2);
+
+    snapshot.resources[0].ready = true;
+    std::swap(snapshot.resources[0], snapshot.resources[1]);
+    hud.set_snapshot(snapshot);
+    fx.ui->update();
+    fx.click("res-prestige");
+    CHECK(opened == 2);
+    click_treasury();
+    CHECK(opened == 3);
+    hud.set_treasury_handler({});
+    click_treasury();
+    CHECK(opened == 3);
+    CHECK(navigated == 1);
+}
+
 TEST_CASE("HUD: influence history shows the latest eight rows and drops stale data (UI-D17)") {
     if (!fonts_ok()) {
         return;

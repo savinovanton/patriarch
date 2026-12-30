@@ -535,6 +535,10 @@ if(PATRIARCH_BUILD_ENGINE)
         negotiation_view_test.cpp
         province_view_test.cpp
         province_window_test.cpp
+        treasury_window_test.cpp
+        treasury_orders_test.cpp
+        treasury_windows_test.cpp
+        ../apps/spike/treasury_windows.cpp
         menu_save_test.cpp
         menu_save_view_test.cpp
         pause_menu_test.cpp
@@ -608,6 +612,7 @@ if(PATRIARCH_BUILD_ENGINE)
     target_compile_definitions(patriarch_ui_tests PRIVATE
         PATRIARCH_ENGINE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"
         PATRIARCH_SPIKE_UI_DIR="${CMAKE_SOURCE_DIR}/apps/spike/ui"
+        PATRIARCH_SPIKE_ICONS_DIR="${CMAKE_SOURCE_DIR}/assets/ui/patriarch/icons"
         PATRIARCH_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
     # Keep concurrent ASan post-build copies in separate executable directories.
     set_target_properties(patriarch_ui_tests PROPERTIES

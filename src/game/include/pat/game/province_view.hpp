@@ -10,6 +10,7 @@ namespace pat::game {
                                                      const sim::World& world,
                                                      sim::ProvinceId province,
                                                      const sim::economy::EconomyRules& rules,
-                                                     const EconomyViewOptions& options = {});
+                                                     const EconomyViewOptions& options = {},
+                                                     sim::DynastyId manager = {});
 
 }  // namespace pat::game
