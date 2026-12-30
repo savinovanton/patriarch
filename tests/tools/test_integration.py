@@ -58,9 +58,9 @@ class QueueTests(unittest.TestCase):
         jobs[0]["conclusion"] = "failure"
         self.assertEqual(queue.check_state(jobs, False), "failed")
 
-    def test_debug_aggregate_and_split_required_for_integration_and_protection(self):
-        self.assertEqual(len(queue.CI_JOBS), 17)
-        for missing in ("MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)"):
+    def test_each_ci_job_required_for_integration_and_protection(self):
+        self.assertEqual(len(queue.CI_JOBS), 20)
+        for missing in sorted(queue.CI_JOBS):
             with self.subTest(missing=missing):
                 names = queue.CI_JOBS - {missing}
                 jobs = [dict(name=name, status="completed", conclusion="success")

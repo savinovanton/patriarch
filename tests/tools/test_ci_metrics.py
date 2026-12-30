@@ -22,7 +22,8 @@ class MatrixMetricsTest(unittest.TestCase):
             return metrics.collect()
 
     def test_current_and_historical_matrices_are_sampled(self):
-        for names, count in ((metrics.CI_JOBS, 17), (metrics.PREVIOUS_CI_JOBS, 15),
+        for names, count in ((metrics.CI_JOBS, 20), (metrics.SPLIT_DEBUG_CI_JOBS, 17),
+                             (metrics.PREVIOUS_CI_JOBS, 15),
                              (metrics.HISTORICAL_CI_JOBS, 14)):
             with self.subTest(count=count):
                 result = self.collect(self.jobs(names))
@@ -47,8 +48,14 @@ class MatrixMetricsTest(unittest.TestCase):
                     self.assertEqual(result["job_runtime"], {"n": 0})
 
     def test_transient_split_matrix_cannot_use_historical_fallback(self):
-        names = metrics.CI_JOBS - {"MSVC debug"}
+        names = metrics.SPLIT_DEBUG_CI_JOBS - {"MSVC debug"}
         self.assertEqual(len(names), 16)
+        result = self.collect(self.jobs(names))
+        self.assertEqual(result["full_matrix_wait"], {"n": 0})
+        self.assertEqual(result["job_runtime"], {"n": 0})
+
+    def test_incomplete_mix_of_old_and_new_jobs_is_not_sampled(self):
+        names = metrics.SPLIT_DEBUG_CI_JOBS | {"MSVC relwithdebinfo (logic 1/2)"}
         result = self.collect(self.jobs(names))
         self.assertEqual(result["full_matrix_wait"], {"n": 0})
         self.assertEqual(result["job_runtime"], {"n": 0})
