@@ -19,7 +19,7 @@ namespace pat::sim::economy {
 namespace {
 
 // One row per issued term code, ascending by code (checked by a test). Keys are localisation keys.
-constexpr std::array kTermKeys{
+constexpr auto kTermKeys = std::to_array<TermKey>({
     TermKey{term::kTaxBase, "economy.tax.base"},
     TermKey{term::kTaxPolicy, "economy.tax.policy"},
     TermKey{term::kTaxWealth, "economy.tax.wealth"},
@@ -322,7 +322,7 @@ constexpr std::array kTermKeys{
     TermKey{game::goal_term::kThrone + game::goal_term::kRecordedOffset, "game.goal.recorded_throne"},
     TermKey{game::goal_term::kSandbox, "game.goal.sandbox"},
     TermKey{game::goal_term::kSandbox + game::goal_term::kRecordedOffset, "game.goal.recorded_sandbox"},
-};
+});
 
 static_assert(is_sorted_term_table(kTermKeys));
 

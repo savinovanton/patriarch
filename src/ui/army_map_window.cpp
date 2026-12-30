@@ -43,6 +43,7 @@ std::string pixels(float value) {
 }  // namespace
 
 struct ArmyMapWindow::Impl {
+    Rml::DataTypeRegister types;
     engine::UiContext* ui = nullptr;
     const loc::Localizer* loc = nullptr;
     Rml::DataModelHandle model;
@@ -382,11 +383,11 @@ core::Result<std::unique_ptr<ArmyMapWindow>> ArmyMapWindow::create(engine::UiCon
                                                                    const loc::Localizer& loc) {
     using Result = core::Result<std::unique_ptr<ArmyMapWindow>>;
     auto m = std::make_unique<Impl>();
-    m->ui = &ui;
-    m->loc = &loc;
-    auto ctor = ui.context()->CreateDataModel(kModel);
+    auto ctor = ui.context()->CreateDataModel(kModel, &m->types);
     if (!ctor)
         return Result::err(core::Error{100, "cannot create the army map data model"});
+    m->ui = &ui;
+    m->loc = &loc;
     if (auto row = ctor.RegisterStruct<Marker>()) {
         row.RegisterMember("key", &Marker::key);
         row.RegisterMember("tip", &Marker::tip);

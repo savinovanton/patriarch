@@ -330,6 +330,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
+      - name: Free Android SDK space on the hosted Tracy runner
+        if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          sdk=/usr/local/lib/android/sdk
+          if [[ -d "$sdk" && "$(realpath -- "$sdk")" == "$sdk" ]]; then
+            sudo rm -rf --one-file-system -- "$sdk"
+          fi
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
         with:

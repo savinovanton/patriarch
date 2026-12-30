@@ -100,7 +100,7 @@ TEST_CASE("ai army budget: military AP uses nondefault loaded command costs and 
     }
     SUBCASE("raising retains its configured cost") {
         REQUIRE(f.world.set_group_size(ProvinceId(0), economy::Group::Nobility, 1000));
-        payload = cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(0), {}, army::ArmyTag::Levy};
+        payload = cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(0), {}, army::ArmyTag::Levy, {}, {}};
         tag = CommandType::RaiseArmy;
         cost = 10;
     }
@@ -225,9 +225,11 @@ TEST_CASE("ai army budget: independent levy raises do not reserve an invalid pro
     const auto content = f.content();
     runtime::CommandSink first(f.world, DynastyId(0), content, f.reservations, f.commands, f.log);
     runtime::CommandSink second(f.world, DynastyId(1), content, f.reservations, f.commands, f.log);
-    CHECK(first.emit(cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(0), {}, army::ArmyTag::Levy}) ==
-          runtime::EmitResult::Issued);
-    CHECK(second.emit(cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(1), {}, army::ArmyTag::Levy}) ==
+    CHECK(
+        first.emit(cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(0), {}, army::ArmyTag::Levy, {}, {}}) ==
+        runtime::EmitResult::Issued);
+    CHECK(second.emit(
+              cmd::RaiseArmy{army::OwnerKind::Dynasty, DynastyId(1), {}, army::ArmyTag::Levy, {}, {}}) ==
           runtime::EmitResult::Issued);
     CHECK(f.reservations.resources.empty());
     REQUIRE(f.commands.size() == 2);

@@ -29,6 +29,7 @@ bool same_assault(const SiegeView& a, const SiegeView& b) {
 }  // namespace
 
 struct ArmyDispatchWindow::Impl : detail::ReviewSheet {
+    Rml::DataTypeRegister types;
     Handler handler;
     BattleReportView battle;
     SiegeView siege;
@@ -365,7 +366,8 @@ core::Result<std::unique_ptr<ArmyDispatchWindow>> ArmyDispatchWindow::create(
                   "confirm",
                   "back",
                   "close"},
-                 *m))
+                 *m,
+                 &m->types))
         return Result::err(core::Error{98, "cannot open the army dispatch window"});
     return Result::ok(std::unique_ptr<ArmyDispatchWindow>(new ArmyDispatchWindow(std::move(m))));
 }

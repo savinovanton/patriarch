@@ -70,8 +70,8 @@ TEST_SUITE("army front orders") {
                        fixture.world, *fixture.config.army_rules, DynastyId(0), {fixture.id, kNorthFront}),
                    ArmyDenial::AlreadyOnFront);
         CommandLog log;
-        for (const Command command : {Command{DynastyId(0), cmd::AssignToFront{fixture.id, kNorthFront}},
-                                      Command{{}, cmd::OrderMove{fixture.id, ProvinceId(1), 0}}}) {
+        for (const Command& command : {Command{DynastyId(0), cmd::AssignToFront{fixture.id, kNorthFront}},
+                                       Command{{}, cmd::OrderMove{fixture.id, ProvinceId(1), 0}}}) {
             CHECK(process_commands(
                       fixture.world, {&command, 1}, CommandSource::Internal, log, fixture.content())
                       .rejected == 1);

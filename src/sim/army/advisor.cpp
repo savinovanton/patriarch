@@ -168,7 +168,7 @@ std::vector<ArmyProposal> propose_army_orders(const ArmySnapshot& facts, const A
     if (!deployed && facts.answer_call && facts.owner.kind == OwnerKind::Crown && facts.muster &&
         facts.muster->owner_kind == OwnerKind::Crown && facts.muster->tag == ArmyTag::Regular &&
         !facts.muster->dynasty.valid())
-        result.push_back({actor, *facts.muster});
+        result.push_back({{actor, *facts.muster}, {}});
     return result;
 }
 

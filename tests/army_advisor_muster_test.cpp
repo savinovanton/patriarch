@@ -44,7 +44,8 @@ struct CrownFixture : pat::test::army::MovementFixture {
             {},
             ProvinceId(0),
             ArmyTag::Regular,
-            {size ? size : static_cast<std::uint32_t>(minimum_army_size(rules, ArmyTag::Regular)), 0, 0, 0}};
+            {size ? size : static_cast<std::uint32_t>(minimum_army_size(rules, ArmyTag::Regular)), 0, 0, 0},
+            {}};
         Army trained;
         trained.owner_kind = OwnerKind::Crown;
         trained.tag = ArmyTag::Regular;
