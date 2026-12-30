@@ -95,6 +95,29 @@ class BenchmarkBuildTests(unittest.TestCase):
                          "CMake and Ninja are required for the configure-only fixture")
     def test_pch_hook_preserves_headers_and_isolates_both_source_trees(self):
         hook = (ROOT / "cmake" / "SimulationPch.cmake").as_posix()
+        fixtures = (
+            ("patriarch_sim_model", "date", ("date", "dynasty_standing", "names")),
+            ("patriarch_sim_model", "court_rules",
+             ("court_servants", "events/catalog_ai", "court_rules")),
+            ("${ai_owner}", "ai_commands", ("ai/commands", "ai/text", "ai/invariants")),
+            ("${ai_owner}", "ai_command_io", ("ai/command_io", "ai/framework", "ai/view")),
+            ("${ai_owner}", "ai_utility", ("ai/budget", "ai/event_chooser", "ai/utility")),
+            ("${ai_owner}", "ai_court", ("ai/court_view", "ai/planners/court")),
+            ("${ai_owner}", "ai_family", ("ai/family_view", "ai/planners/dynasty")),
+            ("${ai_owner}", "ai_political", ("ai/political_view", "ai/planners/political")),
+            ("${ai_owner}", "ai_economy",
+             ("ai/economy_view", "ai/estate_policy", "ai/estate_administration", "ai/planners/economy")),
+            ("${army_owner}", "army_commands", ("army/commands", "army/invariants", "army/path_finder")),
+            ("patriarch_sim", "world_army_io", ("world_army_io", "world_economy_io")),
+            ("patriarch_sim", "world_events_io", ("world_events_io", "world_feud_io")),
+            ("patriarch_sim_model", None, ("kinship", "world_pregnancy", "foreign")),
+            ("${ai_owner}", None, ("ai/schedule", "ai/dynasty_agent")),
+        )
+        names = [name for _, _, files in fixtures for name in files]
+        batches = {name: group for _, group, files in fixtures if group for name in files}
+        fixture_sources = "\n".join(
+            f"target_sources({target} PRIVATE {' '.join(name + '.cpp' for name in files)})"
+            for target, _, files in fixtures)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             properties = {}
@@ -113,14 +136,7 @@ class BenchmarkBuildTests(unittest.TestCase):
                 for header in ("world.hpp", "command.hpp"):
                     (include / header).write_text("// " + label + "\n", encoding="utf-8")
                 (source / "dummy.cpp").write_text("// No compilation is performed.\n", encoding="utf-8")
-                groups = {
-                    "date": ("date", "dynasty_standing", "names"),
-                    "ai_commands": ("ai/commands", "ai/text", "ai/invariants"),
-                    "ai_command_io": ("ai/command_io", "ai/framework", "ai/view"),
-                    "army_commands": ("army/commands", "army/invariants", "army/path_finder"),
-                }
-                batches = {name: group for group, names in groups.items() for name in names}
-                for name in (*batches, "kinship", "world_pregnancy", "foreign"):
+                for name in names:
                     path = sim / (name + ".cpp")
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("// " + label + "\n", encoding="utf-8")
@@ -153,6 +169,10 @@ function(record_properties)
         endif()
         set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
         get_target_property(headers ${target} PRECOMPILE_HEADERS)
+        get_target_property(owner ${target} PRECOMPILE_HEADERS_REUSE_FROM)
+        if(owner)
+            file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "reuse-${target}|${owner}\\n")
+        endif()
         get_target_property(grouped ${target} UNITY_BUILD)
         get_target_property(mode ${target} UNITY_BUILD_MODE)
         if(grouped)
@@ -160,9 +180,7 @@ function(record_properties)
         endif()
         file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "${target}|${headers}\\n")
     endforeach()
-    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign
-                          ai/commands ai/text ai/invariants ai/command_io ai/framework ai/view
-                          army/commands army/invariants army/path_finder)
+    foreach(name IN ITEMS @FIXTURE_NAMES@)
         get_source_file_property(batch "${CMAKE_SOURCE_DIR}/src/sim/${name}.cpp"
                                  TARGET_DIRECTORY patriarch_sim_model UNITY_GROUP)
         if(batch)
@@ -171,17 +189,16 @@ function(record_properties)
     endforeach()
 endfunction()
 cmake_language(DEFER CALL record_properties)
-''', encoding="utf-8")
+'''.replace("@FIXTURE_NAMES@", " ".join(names)), encoding="utf-8")
                 (sim / "CMakeLists.txt").write_text('''add_library(core OBJECT ../../dummy.cpp)
 target_precompile_headers(core PRIVATE <string>)
-foreach(target IN ITEMS patriarch_sim patriarch_sim_model patriarch_sim_runtime)
+foreach(target IN ITEMS patriarch_sim patriarch_sim_model patriarch_sim_runtime
+                        patriarch_sim_decisions patriarch_sim_events)
     add_library(${target} OBJECT ../../dummy.cpp)
     target_precompile_headers(${target} PRIVATE <vector>)
 endforeach()
-# One complete group, an incomplete one from an older revision, and a new file.
-target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.cpp
-                                            kinship.cpp world_pregnancy.cpp foreign.cpp)
-add_library(patriarch_sim_decisions OBJECT ../../dummy.cpp)
+# Same headers, different compilation environment: this target must retain its PCH.
+target_compile_definitions(patriarch_sim_events PRIVATE SPECIAL_EVENT_FLAGS)
 set(ai_owner patriarch_sim_decisions)
 set(army_owner patriarch_sim)
 if(SPLIT_MODULES)
@@ -189,14 +206,15 @@ if(SPLIT_MODULES)
     set(army_owner patriarch_sim_army)
     add_library(${ai_owner} OBJECT ../../dummy.cpp)
     add_library(${army_owner} OBJECT ../../dummy.cpp)
+    target_precompile_headers(${ai_owner} PRIVATE <vector>)
+    target_precompile_headers(${army_owner} PRIVATE <vector>)
 endif()
-target_sources(${ai_owner} PRIVATE ai/commands.cpp ai/text.cpp ai/invariants.cpp
-                                  ai/command_io.cpp ai/framework.cpp ai/view.cpp)
-target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/path_finder.cpp)
-''', encoding="utf-8")
+# Complete groups, an incomplete older group, and sources that must remain separate.
+@FIXTURE_SOURCES@
+'''.replace("@FIXTURE_SOURCES@", fixture_sources), encoding="utf-8")
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
-                     "-DFIXTURE_COMPILER_ID=" + compiler_id,
+                     "-DCMAKE_BUILD_TYPE=Release", "-DFIXTURE_COMPILER_ID=" + compiler_id,
                      "-DFIXTURE_LINUX_CLANG=" + ("ON" if label == "linux-clang" else "OFF"),
                      "-DSPLIT_MODULES=" + ("OFF" if label == "baseline" else "ON"),
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
@@ -214,6 +232,14 @@ target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/
                     if target != "patriarch_sim_model":
                         expected.append((include / "command.hpp").as_posix())
                     self.assertEqual(properties[label][target].split(";"), expected)
+                reused = {k.removeprefix("reuse-"): v for k, v in properties[label].items()
+                          if k.startswith("reuse-")}
+                compatible = ["patriarch_sim_decisions"]
+                if label != "baseline":
+                    compatible.extend(["patriarch_sim_ai", "patriarch_sim_army"])
+                self.assertEqual(reused, {t: "patriarch_sim_runtime" for t in compatible}
+                                 if require_bench else {})
+                self.assertEqual(properties[label]["patriarch_sim_events"], properties[label]["patriarch_sim_runtime"])
                 self.assertEqual(properties[label]["core"], "<string>")
                 for target in ("patriarch_tests", "patriarch_ui_tests"):
                     if with_bench:
@@ -227,11 +253,14 @@ target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/
                 if require_bench:
                     owners = ("patriarch_sim_decisions", "patriarch_sim") if label == "baseline" else (
                         "patriarch_sim_ai", "patriarch_sim_army")
-                    self.assertEqual(grouped, {"grouped-" + t: "GROUP" for t in ("patriarch_sim_model", *owners)})
+                    self.assertEqual(grouped, {"grouped-" + t: "GROUP" for t in (
+                        "patriarch_sim_model", "patriarch_sim", *owners)})
                     self.assertEqual(members, batches)
                 else:
                     self.assertFalse(grouped)
                     self.assertFalse(members)
+                for name in ("ai/schedule", "ai/dynasty_agent"):
+                    self.assertNotIn(name, members)
                 if with_bench:
                     self.assertEqual(properties[label]["bench"], "<array>")
                 else:

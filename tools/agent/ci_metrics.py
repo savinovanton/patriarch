@@ -7,20 +7,20 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from agent_status import CI_JOBS
+from agent_status import ASAN_JOBS, CI_JOBS, asan_jobs
 
 # Only the rolling report accepts past matrices. Merge checks require all current CI_JOBS.
-NEW_SHARD_JOBS = frozenset({
+THREE_SHARD_ASAN_JOBS = asan_jobs(3)
+THREE_SHARD_ASAN_CI_JOBS = (CI_JOBS - ASAN_JOBS) | THREE_SHARD_ASAN_JOBS
+OPTIMIZED_LOGIC_SHARDS = frozenset({
     "MSVC relwithdebinfo (logic 1/2)", "MSVC relwithdebinfo (logic 2/2)",
-    "MSVC AddressSanitizer (shard 1/3)", "MSVC AddressSanitizer (shard 2/3)",
-    "MSVC AddressSanitizer (shard 3/3)",
 })
-OLD_ASAN_JOBS = frozenset({"MSVC AddressSanitizer (shard 1/2)", "MSVC AddressSanitizer (shard 2/2)"})
 DEBUG_SHARD_JOBS = frozenset({"MSVC debug (logic)", "MSVC debug (interface and other checks)"})
-SPLIT_DEBUG_CI_JOBS = (CI_JOBS - NEW_SHARD_JOBS) | OLD_ASAN_JOBS
+SPLIT_DEBUG_CI_JOBS = (CI_JOBS - ASAN_JOBS - OPTIMIZED_LOGIC_SHARDS) | asan_jobs(2)
 PREVIOUS_CI_JOBS = SPLIT_DEBUG_CI_JOBS - DEBUG_SHARD_JOBS
 HISTORICAL_CI_JOBS = PREVIOUS_CI_JOBS - {"MSVC relwithdebinfo (logic)"}
-METRICS_CI_MATRICES = (CI_JOBS, SPLIT_DEBUG_CI_JOBS, PREVIOUS_CI_JOBS, HISTORICAL_CI_JOBS)
+METRICS_CI_MATRICES = (CI_JOBS, THREE_SHARD_ASAN_CI_JOBS, SPLIT_DEBUG_CI_JOBS,
+                      PREVIOUS_CI_JOBS, HISTORICAL_CI_JOBS)
 KNOWN_CI_JOBS = frozenset().union(*METRICS_CI_MATRICES)
 
 

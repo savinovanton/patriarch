@@ -59,7 +59,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(queue.check_state(jobs, False), "failed")
 
     def test_each_ci_job_required_for_integration_and_protection(self):
-        self.assertEqual(len(queue.CI_JOBS), 20)
+        self.assertEqual(len(queue.CI_JOBS), 21)
         for missing in sorted(queue.CI_JOBS):
             with self.subTest(missing=missing):
                 names = queue.CI_JOBS - {missing}

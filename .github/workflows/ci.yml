@@ -472,12 +472,12 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # Partition at build time as well as test time. Both jobs use MSVC Debug with
-  # AddressSanitizer. Keep the existing check names for branch protection.
+  # Partition at build time as well as test time. The two ASan logic shards
+  # share the source partition used by the optimized MSVC jobs.
   windows-asan:
     needs: assets
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/3)
+    name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/4)
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
     timeout-minutes: 95
     strategy:
@@ -488,17 +488,24 @@ jobs:
             compiler_processes: 1
             tree: win-msvc-logic
             preset: win-msvc-logic-debug
-            option: -DPATRIARCH_SANITIZE_ADDRESS=ON
+            option: -DPATRIARCH_SANITIZE_ADDRESS=ON -DPATRIARCH_CI_LOGIC_SHARD=1
             target: ''
             test_filter: ''
           - shard: 2
+            compiler_processes: 1
+            tree: win-msvc-logic
+            preset: win-msvc-logic-debug
+            option: -DPATRIARCH_SANITIZE_ADDRESS=ON -DPATRIARCH_CI_LOGIC_SHARD=2
+            target: ''
+            test_filter: ''
+          - shard: 3
             compiler_processes: 2
             tree: win-msvc-asan
             preset: win-msvc-asan-debug
             option: -DPATRIARCH_CI_SEPARATE_LOGIC=ON
             target: --target patriarch_ui_tests
             test_filter: "-L '^ui$'"
-          - shard: 3
+          - shard: 4
             compiler_processes: 2
             tree: win-msvc-asan
             preset: win-msvc-asan-debug
@@ -523,7 +530,7 @@ jobs:
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
-        # The logic partition exhausted memory with two simultaneous ASan compilations.
+        # Keep a single compiler per logic shard and two for the other suites.
         run: cmake --build --preset ${{ matrix.preset }} ${{ matrix.target }} -- /m:1 /p:CL_MPCount=${{ matrix.compiler_processes }}
       - name: Test
         if: needs.assets.outputs.docs != 'true'

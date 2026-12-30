@@ -5,8 +5,7 @@ find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 include(CTest)
 include(${doctest_DIR}/doctest.cmake)
 
-function(patriarch_configure_test_target target suite registration_test)
-    target_sources(${target} PRIVATE main.cpp)
+function(patriarch_configure_test_dependencies target)
     target_include_directories(${target} PRIVATE
         ${CMAKE_SOURCE_DIR}/src/content
         ${CMAKE_SOURCE_DIR}/src/mapdata
@@ -29,6 +28,11 @@ function(patriarch_configure_test_target target suite registration_test)
     patriarch_set_target_options(${target})
     patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
+endfunction()
+
+function(patriarch_configure_test_target target suite registration_test)
+    target_sources(${target} PRIVATE main.cpp)
+    patriarch_configure_test_dependencies(${target})
 
     # Companion jobs build and discover these executables in the same configuration.
     # Skip both ALL_BUILD and CTest registration when a suite runs elsewhere.
@@ -68,6 +72,16 @@ endfunction()
 
 # main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before its first doctest include.
 set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
+# The corruption corpus and the five domain suites can land in different
+# shards. Their shared data builders contain no test registrations or main.
+add_library(patriarch_save_fixtures STATIC EXCLUDE_FROM_ALL
+    save_fixtures/court.cpp
+    save_fixtures/economy.cpp
+    save_fixtures/event.cpp
+    save_fixtures/family.cpp
+    save_fixtures/religion.cpp)
+patriarch_configure_test_dependencies(patriarch_save_fixtures)
 
 add_executable(patriarch_tests
     ai_framework_test.cpp
@@ -415,16 +429,22 @@ if(PATRIARCH_BUILD_TOOLS)
     target_link_libraries(patriarch_tests PRIVATE patriarch::contentlint)
 endif()
 
+target_link_libraries(patriarch_tests PRIVATE patriarch_save_fixtures)
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
 target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
 
-# Each optimized MSVC job compiles half the logic translation units. Keep the
+# Each split MSVC job compiles half the logic translation units. Keep the
 # simcli implementation files available to both halves. main.cpp is added below.
 if(DEFINED PATRIARCH_CI_LOGIC_SHARD)
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_SANITIZE_ADDRESS OR
-       PATRIARCH_BUILD_ENGINE OR PATRIARCH_CI_SEPARATE_LOGIC OR
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_BUILD_ENGINE OR
+       PATRIARCH_CI_SEPARATE_LOGIC OR
        NOT PATRIARCH_CI_LOGIC_SHARD MATCHES "^[12]$")
         message(FATAL_ERROR "Logic sharding requires MSVC standalone tests and shard 1 or 2")
+    endif()
+    if(PATRIARCH_SANITIZE_ADDRESS)
+        set(logic_shard_config Debug)
+    else()
+        set(logic_shard_config RelWithDebInfo)
     endif()
     get_target_property(logic_sources patriarch_tests SOURCES)
     list(REMOVE_DUPLICATES logic_sources)
@@ -435,7 +455,7 @@ if(DEFINED PATRIARCH_CI_LOGIC_SHARD)
             if(NOT logic_half EQUAL PATRIARCH_CI_LOGIC_SHARD)
                 # Other configurations in the multi-config tree retain the full suite.
                 cmake_path(ABSOLUTE_PATH source OUTPUT_VARIABLE full_source)
-                set(source "$<$<NOT:$<CONFIG:RelWithDebInfo>>:${full_source}>")
+                set(source "$<$<NOT:$<CONFIG:${logic_shard_config}>>:${full_source}>")
             endif()
             math(EXPR logic_half "3 - ${logic_half}")
         endif()

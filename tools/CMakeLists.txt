@@ -101,4 +101,8 @@ if(PATRIARCH_BUILD_TESTS)
     patriarch_m1_check(simcli_m1_archives_regional archive_regional)
     patriarch_m1_check(simcli_m1_archives_original archive_original)
     patriarch_m1_check(simcli_m1_content content)
+    if(PATRIARCH_SANITIZE_ADDRESS)
+        # Avoid concurrent M1 checks competing for memory under ASan.
+        set_tests_properties(simcli_m1 simcli_m1_campaign simcli_m1_content PROPERTIES RUN_SERIAL TRUE)
+    endif()
 endif()

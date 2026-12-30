@@ -75,9 +75,14 @@ def parse_ls_remote(text: str) -> list[str]:
     return out
 
 
+def asan_jobs(count: int) -> frozenset[str]:
+    return frozenset(f"MSVC AddressSanitizer (shard {i}/{count})" for i in range(1, count + 1))
+
+
 # Keep the expected check names in sync with .github/workflows/ci.yml.
 # A green preview or a partially published check suite is not the full matrix.
-CI_JOBS = frozenset({
+ASAN_JOBS = asan_jobs(4)
+CI_JOBS = ASAN_JOBS | frozenset({
     "clang-format", "asset license registry", "contentlint (data/ and localisation)",
     "MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)",
     "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
@@ -85,8 +90,6 @@ CI_JOBS = frozenset({
     "clang-cl debug", "clang-cl relwithdebinfo",
     "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
     "Linux gcc Tracy client", "clang-tidy (report only)",
-    "MSVC AddressSanitizer (shard 1/3)", "MSVC AddressSanitizer (shard 2/3)",
-    "MSVC AddressSanitizer (shard 3/3)",
 })
 
 
