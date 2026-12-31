@@ -134,15 +134,20 @@ jobs:
             preset: relwithdebinfo
             tree: win-msvc
             timeout_minutes: 120
-          - check: relwithdebinfo (logic 1/2)
+          - check: relwithdebinfo (logic 1/3)
             preset: logic-relwithdebinfo
             tree: win-msvc-logic
             logic_shard: 1
             timeout_minutes: 120
-          - check: relwithdebinfo (logic 2/2)
+          - check: relwithdebinfo (logic 2/3)
             preset: logic-relwithdebinfo
             tree: win-msvc-logic
             logic_shard: 2
+            timeout_minutes: 120
+          - check: relwithdebinfo (logic 3/3)
+            preset: logic-relwithdebinfo
+            tree: win-msvc-logic
+            logic_shard: 3
             timeout_minutes: 120
     # Keep matrix names available to branch protection even when no build is needed.
     steps:

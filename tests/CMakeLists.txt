@@ -433,31 +433,33 @@ target_link_libraries(patriarch_tests PRIVATE patriarch_save_fixtures)
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
 target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
 
-# Each split MSVC job compiles half the logic translation units. Keep the
-# simcli implementation files available to both halves. main.cpp is added below.
+# Split optimized MSVC logic across three jobs and ASan logic across two. Keep
+# simcli implementation files available to every shard. main.cpp is added below.
 if(DEFINED PATRIARCH_CI_LOGIC_SHARD)
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_BUILD_ENGINE OR
-       PATRIARCH_CI_SEPARATE_LOGIC OR
-       NOT PATRIARCH_CI_LOGIC_SHARD MATCHES "^[12]$")
-        message(FATAL_ERROR "Logic sharding requires MSVC standalone tests and shard 1 or 2")
-    endif()
     if(PATRIARCH_SANITIZE_ADDRESS)
+        set(logic_shard_count 2)
         set(logic_shard_config Debug)
     else()
+        set(logic_shard_count 3)
         set(logic_shard_config RelWithDebInfo)
+    endif()
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR PATRIARCH_BUILD_ENGINE OR
+       PATRIARCH_CI_SEPARATE_LOGIC OR
+       NOT PATRIARCH_CI_LOGIC_SHARD MATCHES "^[1-${logic_shard_count}]$")
+        message(FATAL_ERROR "Logic sharding requires MSVC standalone tests and shard 1..${logic_shard_count}")
     endif()
     get_target_property(logic_sources patriarch_tests SOURCES)
     list(REMOVE_DUPLICATES logic_sources)
-    set(logic_half 1)
+    set(logic_shard 1)
     set(selected_sources "")
     foreach(source IN LISTS logic_sources)
         if(source MATCHES "[.]cpp$" AND NOT source MATCHES "(^|/)tools/simcli/")
-            if(NOT logic_half EQUAL PATRIARCH_CI_LOGIC_SHARD)
+            if(NOT logic_shard EQUAL PATRIARCH_CI_LOGIC_SHARD)
                 # Other configurations in the multi-config tree retain the full suite.
                 cmake_path(ABSOLUTE_PATH source OUTPUT_VARIABLE full_source)
                 set(source "$<$<NOT:$<CONFIG:${logic_shard_config}>>:${full_source}>")
             endif()
-            math(EXPR logic_half "3 - ${logic_half}")
+            math(EXPR logic_shard "${logic_shard} % ${logic_shard_count} + 1")
         endif()
         list(APPEND selected_sources "${source}")
     endforeach()

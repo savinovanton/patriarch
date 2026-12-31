@@ -143,7 +143,9 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("windows", "MSVC", False, False),
                     ("windows-logic-1", "MSVC", False, False),
                     ("windows-logic-2", "MSVC", False, False),
+                    ("windows-logic-3", "MSVC", False, False),
                     ("windows-logic-1-asan", "MSVC", False, False),
+                    ("windows-logic-2-asan", "MSVC", False, False),
                     ("windows-ui-optimized", "MSVC", False, False),
                     ("windows-ui-optimized-bench", "MSVC", True, False),
                     ("windows-ui-debug", "MSVC", False, False),
@@ -161,6 +163,7 @@ class BenchmarkBuildTests(unittest.TestCase):
                 logic_shard = label.partition("-logic-")[2].partition("-")[0]
                 sanitize_address = label.endswith("-asan")
                 logic_pch = compiler_id == "MSVC" and bool(logic_shard) and not sanitize_address
+                linux_clang = label.startswith("linux-clang")
                 separate_logic = "-ui-" in label
                 ui_flag = separate_logic and not label.endswith("-debug")
                 ui_pch = compiler_id == "MSVC" and ui_flag and separate_logic and not sanitize_address
@@ -169,11 +172,13 @@ class BenchmarkBuildTests(unittest.TestCase):
                 sim = source / "src" / "sim"
                 include = sim / "include" / "pat" / "sim"
                 include.mkdir(parents=True)
-                for header in ("world.hpp", "command.hpp", "simulation.hpp", "save.hpp"):
+                for header in ("world.hpp", "command.hpp", "simulation.hpp", "save.hpp", "replay.hpp"):
                     (include / header).write_text("// " + label + "\n", encoding="utf-8")
                 content_loader = source / "src" / "data" / "include" / "pat" / "data" / "content_loader.hpp"
                 content_loader.parent.mkdir(parents=True)
-                content_loader.write_text("// " + label + "\n", encoding="utf-8")
+                schema = content_loader.with_name("schema.hpp")
+                for header in (content_loader, schema):
+                    header.write_text("// " + label + "\n", encoding="utf-8")
                 game_headers = [source / "src" / "game" / "include" / "pat" / "game" / name
                                 for name in ("world_view.hpp", "tooltip_view.hpp")]
                 ui_headers = [source / "src" / "engine" / "include" / "pat" / "engine" / "ui.hpp",
@@ -197,7 +202,7 @@ if(FIXTURE_LINUX)
 endif()
 # Supply an unused archive rule so static targets also configure without a compiler.
 set(CMAKE_CXX_CREATE_STATIC_LIBRARY "${CMAKE_COMMAND} -E touch <TARGET>")
-foreach(target IN ITEMS simcli patriarch_stress patriarch_save_fixtures
+foreach(target IN ITEMS simcli patriarch_stress patriarch_data patriarch_save_fixtures
                         patriarch_content_rules patriarch_content patriarch_game
                         patriarch_game_domains patriarch_spike patriarch_ui)
     add_library(${target} OBJECT dummy.cpp)
@@ -217,7 +222,7 @@ add_subdirectory(src/sim)
 function(record_properties)
     get_property(targets DIRECTORY src/sim PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN ITEMS ${targets} simcli patriarch_stress bench patriarch_tests patriarch_ui_tests
-                            patriarch_save_fixtures patriarch_content_rules patriarch_content
+                            patriarch_data patriarch_save_fixtures patriarch_content_rules patriarch_content
                             patriarch_game patriarch_game_domains patriarch_spike patriarch_ui)
         if(NOT TARGET ${target})
             continue()
@@ -312,6 +317,8 @@ endif()
                     expected = ["<vector>", world]
                     if target != "patriarch_sim_model":
                         expected.append(command)
+                        if linux_clang:
+                            expected.extend(logic_headers)
                     self.assertEqual(properties[label][target].split(";"), expected)
                 reused = {k.removeprefix("reuse-"): v for k, v in properties[label].items()
                           if k.startswith("reuse-")}
@@ -344,15 +351,26 @@ endif()
                         expected = ["<doctest/doctest.h>", world, command]
                         if logic_pch and target == "patriarch_tests":
                             expected.extend(logic_headers)
+                        if linux_clang and target == "patriarch_tests":
+                            expected.extend([*logic_headers, (include / "replay.hpp").as_posix(),
+                                             content_loader.as_posix()])
                         if ui_pch and target == "patriarch_ui_tests":
                             expected.extend(header.as_posix() for header in game_headers)
                         self.assertEqual(properties[label][target].split(";"), expected)
-                self.assertEqual(properties[label]["patriarch_save_fixtures"].split(";"),
-                                 [world] if logic_pch else ["headers-NOTFOUND"])
+                fixtures_pch = ["headers-NOTFOUND"]
+                content_pch = ["headers-NOTFOUND"]
+                if linux_clang:
+                    fixtures_pch = ["<doctest/doctest.h>", world]
+                    content_pch = [content_loader.as_posix()]
+                elif logic_pch or ui_pch:
+                    content_pch = [*standard_headers, content_loader.as_posix()]
+                    if logic_pch:
+                        fixtures_pch = [world]
+                self.assertEqual(properties[label]["patriarch_save_fixtures"].split(";"), fixtures_pch)
+                self.assertEqual(properties[label]["patriarch_data"],
+                                 schema.as_posix() if linux_clang else "headers-NOTFOUND")
                 for target in ("patriarch_content_rules", "patriarch_content"):
-                    self.assertEqual(properties[label][target].split(";"),
-                                     [*standard_headers, content_loader.as_posix()]
-                                     if logic_pch or ui_pch else ["headers-NOTFOUND"])
+                    self.assertEqual(properties[label][target].split(";"), content_pch)
                 for target in ("patriarch_game", "patriarch_game_domains", "patriarch_spike"):
                     self.assertEqual(properties[label][target].split(";"),
                                      [*standard_headers, *(header.as_posix() for header in game_headers)]

@@ -59,7 +59,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(queue.check_state(jobs, False), "failed")
 
     def test_each_ci_job_required_for_integration_and_protection(self):
-        self.assertEqual(len(queue.CI_JOBS), 21)
+        self.assertEqual(len(queue.CI_JOBS), 22)
         for missing in sorted(queue.CI_JOBS):
             with self.subTest(missing=missing):
                 names = queue.CI_JOBS - {missing}
@@ -71,6 +71,15 @@ class QueueTests(unittest.TestCase):
                 self.assertFalse(queue.strong(config))
 
         names = queue.CI_JOBS - {"MSVC debug (logic)", "MSVC debug (interface and other checks)"}
+        jobs = [dict(name=name, status="completed", conclusion="success") for name in names]
+        self.assertEqual(queue.check_state(jobs, False), "wait")
+        config = dict(enforce_admins={"enabled": True},
+                      required_status_checks=dict(strict=True, contexts=list(names)))
+        self.assertFalse(queue.strong(config))
+
+        names = {name for name in queue.CI_JOBS
+                 if not name.startswith("MSVC relwithdebinfo (logic ")}
+        names.update(f"MSVC relwithdebinfo (logic {shard}/2)" for shard in (1, 2))
         jobs = [dict(name=name, status="completed", conclusion="success") for name in names]
         self.assertEqual(queue.check_state(jobs, False), "wait")
         config = dict(enforce_admins={"enabled": True},
