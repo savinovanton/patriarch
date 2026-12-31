@@ -2,14 +2,16 @@
 # The project() hook runs before src/sim creates its libraries, so append the
 # revision's own headers only once the top-level CMakeLists.txt is complete.
 function(patriarch_simulation_precompile_model)
-    set(linux_clang FALSE)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT MSVC)
-        set(linux_clang TRUE)
+    set(linux_pch FALSE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT MSVC AND
+       (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR
+        (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND PATRIARCH_ENABLE_TRACY)))
+        set(linux_pch TRUE)
     endif()
-    if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR linux_clang OR
+    if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR linux_pch OR
             (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
        OR NOT TARGET patriarch_sim OR CMAKE_DISABLE_PRECOMPILE_HEADERS)
-        message(FATAL_ERROR "Simulation PCH requires MSVC, clang-cl or Linux Clang and targets with PCH enabled")
+        message(FATAL_ERROR "Simulation PCH requires MSVC, clang-cl, Linux Clang or Linux GCC with Tracy and targets with PCH enabled")
     endif()
     if(PATRIARCH_BENCH_GATE_PCH AND
        (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT PATRIARCH_BUILD_BENCHMARKS OR NOT TARGET bench))
@@ -38,7 +40,7 @@ function(patriarch_simulation_precompile_model)
     # owns its PCH and individual files can still opt out of using it.
     foreach(target IN ITEMS patriarch_tests patriarch_ui_tests)
         if(TARGET "${target}")
-            if(linux_clang)
+            if(linux_pch)
                 # The Windows helper already supplies doctest. main.cpp opts out.
                 target_precompile_headers("${target}" PRIVATE <doctest/doctest.h>)
             endif()

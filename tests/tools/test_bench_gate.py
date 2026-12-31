@@ -126,6 +126,8 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("windows", "MSVC", False, False),
                     ("clang-cl", "Clang", False, False),
                     ("linux-clang", "Clang", False, False),
+                    ("linux-gcc-tracy", "GNU", False, False),
+                    ("linux-gcc", "GNU", False, False),
                     ("gate-without-bench", "MSVC", False, True),
                     ("clang-cl-gate", "Clang", True, True)):
                 source = work / (label + "-source")
@@ -144,7 +146,7 @@ class BenchmarkBuildTests(unittest.TestCase):
 set(CMAKE_CXX_COMPILER_ID "${FIXTURE_COMPILER_ID}")
 set(MSVC TRUE)
 project(patriarch LANGUAGES NONE)
-if(FIXTURE_LINUX_CLANG)
+if(FIXTURE_LINUX)
     set(CMAKE_SYSTEM_NAME Linux)
     set(MSVC FALSE)
 endif()
@@ -155,7 +157,7 @@ if(PATRIARCH_BUILD_BENCHMARKS)
 else()
     foreach(target IN ITEMS patriarch_tests patriarch_ui_tests)
         add_library(${target} OBJECT dummy.cpp)
-        if(NOT FIXTURE_LINUX_CLANG)
+        if(NOT FIXTURE_LINUX)
             target_precompile_headers(${target} PRIVATE <doctest/doctest.h>)
         endif()
     endforeach()
@@ -215,12 +217,17 @@ endif()
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
                      "-DCMAKE_BUILD_TYPE=Release", "-DFIXTURE_COMPILER_ID=" + compiler_id,
-                     "-DFIXTURE_LINUX_CLANG=" + ("ON" if label == "linux-clang" else "OFF"),
+                     "-DFIXTURE_LINUX=" + ("ON" if label.startswith("linux-") else "OFF"),
+                     "-DPATRIARCH_ENABLE_TRACY=" + ("ON" if label == "linux-gcc-tracy" else "OFF"),
                      "-DSPLIT_MODULES=" + ("OFF" if label == "baseline" else "ON"),
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
                      "-DPATRIARCH_BUILD_BENCHMARKS=" + ("ON" if with_bench else "OFF"),
                      "-DPATRIARCH_BENCH_GATE_PCH=" + ("ON" if require_bench else "OFF")],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+                if label == "linux-gcc":
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Simulation PCH requires", result.stdout)
+                    continue
                 if require_bench and (not with_bench or compiler_id != "MSVC"):
                     self.assertNotEqual(result.returncode, 0)
                     continue
