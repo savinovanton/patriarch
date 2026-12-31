@@ -101,6 +101,7 @@ add_executable(patriarch_tests
     ai_estate_administration_test.cpp
     ai_estate_policy_test.cpp
     ai_political_planner_test.cpp
+    ai_faith_planner_test.cpp
     ai_event_choice_test.cpp
     ai_report_test.cpp
     ai_privacy_test.cpp
@@ -125,6 +126,8 @@ add_executable(patriarch_tests
     religion_marriage_test.cpp
     religion_stance_test.cpp
     religion_stance_replay_test.cpp
+    religion_ai_stance_test.cpp
+    religion_ai_acceptance_test.cpp
     church_commands_test.cpp
     church_council_test.cpp
     church_monthly_test.cpp

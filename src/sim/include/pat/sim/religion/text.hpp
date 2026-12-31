@@ -74,7 +74,7 @@ inline constexpr std::array<TextKey, 8> kReasonTexts{{
     {8, "rel.reason.scenario"},
 }};
 
-inline constexpr std::array<TextKey, 12> kLogTexts{{
+inline constexpr std::array<TextKey, 13> kLogTexts{{
     {1, "rel.log.stance_started"},
     {2, "rel.log.stance_cancelled"},
     {3, "rel.log.stance_applied"},
@@ -87,6 +87,7 @@ inline constexpr std::array<TextKey, 12> kLogTexts{{
     {10, "rel.log.share_band"},
     {11, "rel.log.favor_band"},
     {12, "rel.log.metric"},
+    {13, "rel.log.ai_stance"},
 }};
 
 inline constexpr std::array<TextKey, 15> kDenialTexts{{

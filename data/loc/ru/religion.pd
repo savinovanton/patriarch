@@ -60,6 +60,7 @@ rel.log.council_resolved = "Собор завершился"
 rel.log.share_band = "Изменилась доля веры в провинции"
 rel.log.favor_band = "Изменилась благосклонность Церкви"
 rel.log.metric = "Изменились показатели Церкви"
+rel.log.ai_stance = "Причина смены религиозной позиции рода"
 
 rel.denial.disabled = "Религия недоступна."
 rel.denial.no_house = "Род не найден или угас."

@@ -11,13 +11,15 @@
 namespace pat::sim::ai {
 /// Up to three nonzero terms, strongest absolute value first. Equal values retain the tree's
 /// canonical node order. The root is excluded; direct_only also excludes its grandchildren.
-/// Empty slots contain kNoNode. Selection uses the original int64 values before log narrowing.
+/// Empty slots contain kNoNode. include_zero fills them with canonical zero-valued terms.
+/// Selection uses the original int64 values before log narrowing.
 [[nodiscard]] inline std::array<economy::NodeIndex, 3> strongest_terms(const economy::Breakdown& breakdown,
-                                                                       bool direct_only = false) noexcept {
+                                                                       bool direct_only = false,
+                                                                       bool include_zero = false) noexcept {
     std::array<economy::NodeIndex, 3> top{economy::kNoNode, economy::kNoNode, economy::kNoNode};
     for (economy::NodeIndex index = 1; index < breakdown.size(); ++index) {
         const auto& row = breakdown.node(index);
-        if (row.value == 0 || (direct_only && row.parent != economy::kRootNode)) {
+        if ((!include_zero && row.value == 0) || (direct_only && row.parent != economy::kRootNode)) {
             continue;
         }
         const auto magnitude = core::detail::abs_u64(row.value);

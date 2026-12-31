@@ -1,6 +1,10 @@
 #include "pat/sim/religion/stance.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/faith_view.hpp"
+#include "pat/sim/ai/reasons.hpp"
+#include "pat/sim/ai/view.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/religion/commands.hpp"
 #include "pat/sim/religion/favor.hpp"
 #include "pat/sim/system.hpp"
@@ -98,6 +102,19 @@ void apply_command(World& world, const cmd::SetFaithStance& command, const Comma
         return;
     }
 
+    // Capture the explanation before the start price changes favour. A rejected or cancelled
+    // order never reaches this path, and the player's decisions have no AI explanation.
+    std::optional<ai::FaithPosition> explanation;
+    if (!game::is_player(world, command.house)) {
+        const auto& policies = ai::rules_or_default(content.ai);
+        auto view_content = content;
+        view_content.religion = &rules;
+        const ai::AiView view(world, command.house, policies, nullptr, nullptr, &view_content);
+        const auto agent = view.agent();
+        const auto bias =
+            agent ? policies.archetypes[static_cast<std::size_t>(agent->archetype) - 1].faith_bias_pm : 1000;
+        explanation = view.faith_stance(bias);
+    }
     row.pending_target = command.target;
     row.pending_since = world.today();
     row.pending_due = transition_due(row.pending_since, rules);
@@ -105,6 +122,19 @@ void apply_command(World& world, const cmd::SetFaithStance& command, const Comma
         change_favor(world, row, 100LL * rules.stance_schism_start_favor, rules);
     PAT_VERIFY(world.set_dynasty_faith(row));
     record_stance(world, LogKind::StanceStarted, command.house, command.target, row.stance);
+    if (explanation) {
+        const auto& details = explanation->evaluation.breakdown;
+        // The utility's five terms are in ascending code order; threshold metadata comes last.
+        for (const auto index : ai::strongest_terms(details, true, true)) {
+            const auto& term = details.node(index);
+            (void)world.append_religion_log({0,
+                                             kNoDate,
+                                             LogKind::AiStance,
+                                             command.house.value(),
+                                             term.code,
+                                             static_cast<std::int32_t>(term.value)});
+        }
+    }
 }
 
 Verdict validate_command(const World& world,

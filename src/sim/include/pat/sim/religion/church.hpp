@@ -45,6 +45,10 @@ struct ChurchMonthlyPlan {
                                                     economy::Breakdown* agenda = nullptr,
                                                     economy::Breakdown* policy = nullptr);
 
+/// Share of persecuted faiths in one province using the rules-derived status table.
+[[nodiscard]] std::uint16_t persecuted_share_pm(const ProvinceFaithRow& row,
+                                                const std::array<std::uint8_t, kMaxFaiths + 1>& status);
+
 /// Population-weighted share of persecuted faiths, or equal province weights in a world without E9.
 [[nodiscard]] std::uint16_t persecuted_share_pm(const World& world, const ReligionRules& rules);
 

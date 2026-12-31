@@ -102,6 +102,26 @@ std::string_view reason_key(std::uint16_t code) noexcept {
             return "ai.reason.code_352";
         case 353:
             return "ai.reason.code_353";
+        case 400:
+            return "ai.reason.code_400";
+        case 401:
+            return "ai.reason.code_401";
+        case 402:
+            return "ai.reason.code_402";
+        case 403:
+            return "ai.reason.code_403";
+        case 404:
+            return "ai.reason.code_404";
+        case 405:
+            return "ai.reason.code_405";
+        case 406:
+            return "ai.reason.code_406";
+        case 407:
+            return "ai.reason.code_407";
+        case 408:
+            return "ai.reason.code_408";
+        case 409:
+            return "ai.reason.code_409";
     }
     return {};
 }

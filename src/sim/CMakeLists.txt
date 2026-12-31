@@ -14,11 +14,15 @@ set(sim_sources
     ai/estate_policy.cpp
     ai/political_view.cpp
     ai/family_view.cpp
+    ai/faith_view.cpp
     ai/planners/army.cpp
     ai/planners/court.cpp
     ai/planners/economy.cpp
     ai/planners/political.cpp
     ai/planners/dynasty.cpp
+    ai/planners/faith.cpp
+    include/pat/sim/ai/faith_view.hpp
+    include/pat/sim/ai/faith_planner.hpp
     ai/utility.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
@@ -128,6 +132,8 @@ set(sim_sources
     religion/favor.cpp
     include/pat/sim/religion/stance.hpp
     religion/stance.cpp
+    include/pat/sim/religion/ai_stance.hpp
+    religion/ai_stance.cpp
     religion/commands.cpp
     religion/economy.cpp
     religion/systems.cpp

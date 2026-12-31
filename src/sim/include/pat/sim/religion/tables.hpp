@@ -47,7 +47,8 @@ enum class LogKind : std::uint8_t {
     CouncilResolved = 9,
     ShareBand = 10,
     FavorBand = 11,
-    Metric = 12
+    Metric = 12,
+    AiStance = 13  ///< Three ordered rows: subject house, a term code, b signed contribution.
 };
 inline constexpr std::uint8_t kEmptyFaith = 0xFF;
 

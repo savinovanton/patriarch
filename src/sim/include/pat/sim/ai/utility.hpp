@@ -69,6 +69,7 @@ struct GoalFacts {
     std::int32_t disgraced = 0;
     bool denounced = false;
     bool protection = false;
+    std::int32_t faith_protection_need = 0;
     crisis::Stance stance = crisis::Stance::Loyalist;
     bool own_claim = false;
     std::uint8_t phase = 0;

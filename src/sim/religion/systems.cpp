@@ -1,6 +1,7 @@
 #include "pat/sim/religion/systems.hpp"
 
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/religion/ai_stance.hpp"
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/religion/council.hpp"
 #include "pat/sim/religion/economy.hpp"
@@ -37,7 +38,7 @@ void mixed_marriage_favor(const World& world, TickContext& context, const religi
 // Monthly policy and daily passes share the same immutable rule set.
 class ChurchSystem final : public System {
 public:
-    enum class Pass { Monthly, Transitions, Favor };
+    enum class Pass { Monthly, Transitions, Favor, AiStance };
 
     ChurchSystem(std::shared_ptr<const religion::ReligionRules> rules, Pass pass)
         : rules_(std::move(rules)), hash_(rules_->hash()), pass_(pass) {}
@@ -45,6 +46,8 @@ public:
     std::string_view name() const override {
         if (pass_ == Pass::Monthly)
             return "church.monthly";
+        if (pass_ == Pass::AiStance)
+            return "religion.ai_stance";
         return pass_ == Pass::Transitions ? "religion.transitions" : "religion.favor";
     }
     Cadence cadence() const override { return pass_ == Pass::Monthly ? Cadence::Monthly : Cadence::Daily; }
@@ -62,6 +65,9 @@ public:
                 break;
             case Pass::Favor:
                 religion::tick_favor(world, *rules_);
+                break;
+            case Pass::AiStance:
+                religion::ai_stance(world, context, *rules_);
                 break;
         }
     }
@@ -107,6 +113,7 @@ void install_religion_systems(Simulation& simulation,
     simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Monthly));
     simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Transitions));
     simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Favor));
+    simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::AiStance));
     simulation.add_system(
         std::make_unique<ShareSystem>(std::move(rules), std::move(graph), std::move(graph_provinces)));
 }
