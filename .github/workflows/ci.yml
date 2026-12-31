@@ -161,6 +161,7 @@ jobs:
             --preset ${{ matrix.tree }}
             ${{ matrix.tree == 'win-msvc' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
             ${{ matrix.logic_shard && format('-DPATRIARCH_CI_LOGIC_SHARD={0}', matrix.logic_shard) || '' }}
+            ${{ matrix.preset == 'relwithdebinfo' && '-DPATRIARCH_CI_UI_PCH=ON' || '' }}
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'

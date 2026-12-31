@@ -96,8 +96,13 @@ class BenchmarkBuildTests(unittest.TestCase):
     def test_pch_hook_preserves_headers_and_isolates_both_source_trees(self):
         hook = (ROOT / "cmake" / "SimulationPch.cmake").as_posix()
         compile_options = (ROOT / "cmake" / "PatriarchCompileOptions.cmake").as_posix()
+        standard_headers = ["<algorithm>", "<array>", "<cstddef>", "<cstdint>", "<format>",
+                            "<limits>", "<string>", "<string_view>", "<utility>", "<vector>"]
         fixtures = (
-            ("patriarch_sim_model", "date", ("date", "dynasty_standing", "names")),
+            ("patriarch_sim_model", "date",
+             ("date", "dynasty_standing", "names", "succession", "succession_commands", "traits")),
+            ("patriarch_sim_model", "conception",
+             ("conception", "court_portfolio_rules", "game_query", "influence_rules", "marriage_rules", "opinion")),
             ("patriarch_sim_model", "court_rules",
              ("court_servants", "events/catalog_ai", "court_rules")),
             ("${ai_owner}", "ai_commands", ("ai/commands", "ai/text", "ai/invariants")),
@@ -109,6 +114,17 @@ class BenchmarkBuildTests(unittest.TestCase):
             ("${ai_owner}", "ai_economy",
              ("ai/economy_view", "ai/estate_policy", "ai/estate_administration", "ai/planners/economy")),
             ("${army_owner}", "army_commands", ("army/commands", "army/invariants", "army/path_finder")),
+            ("patriarch_sim_decisions", "court_commands", ("court_commands", "crisis_stability")),
+            ("patriarch_sim_decisions", "crisis_plot", ("crisis_plot", "court_ai", "court_petition")),
+            ("patriarch_sim_decisions", "crisis_consequences",
+             ("crisis_consequences", "crisis_denunciation", "crisis_coup")),
+            ("patriarch_sim", "world_io", ("world_io", "relations_systems")),
+            ("patriarch_sim", "world_court_io", ("world_court_io", "world_crisis")),
+            ("patriarch_sim", "world_crisis_io", ("world_crisis_io", "succession_disputes")),
+            ("patriarch_sim", "world_family_io", ("world_family_io", "succession_regency")),
+            ("patriarch_sim", "world_game_io", ("world_game_io", "relations_commands")),
+            ("patriarch_sim", "world_ai_io", ("world_ai_io", "marriage_tonsure")),
+            ("patriarch_sim", "world_diplomacy_io", ("world_diplomacy_io", "marriage_negotiations")),
             ("patriarch_sim", "world_army_io", ("world_army_io", "world_economy_io")),
             ("patriarch_sim", "world_events_io", ("world_events_io", "world_feud_io")),
             ("patriarch_sim_model", None, ("kinship", "world_pregnancy", "foreign")),
@@ -128,6 +144,11 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("windows-logic-1", "MSVC", False, False),
                     ("windows-logic-2", "MSVC", False, False),
                     ("windows-logic-1-asan", "MSVC", False, False),
+                    ("windows-ui-optimized", "MSVC", False, False),
+                    ("windows-ui-optimized-bench", "MSVC", True, False),
+                    ("windows-ui-debug", "MSVC", False, False),
+                    ("windows-ui-asan", "MSVC", False, False),
+                    ("clang-cl-ui-optimized", "Clang", False, False),
                     ("clang-cl-logic-1", "Clang", False, False),
                     ("clang-cl", "Clang", False, False),
                     ("linux-clang", "Clang", False, False),
@@ -140,6 +161,9 @@ class BenchmarkBuildTests(unittest.TestCase):
                 logic_shard = label.partition("-logic-")[2].partition("-")[0]
                 sanitize_address = label.endswith("-asan")
                 logic_pch = compiler_id == "MSVC" and bool(logic_shard) and not sanitize_address
+                separate_logic = "-ui-" in label
+                ui_flag = separate_logic and not label.endswith("-debug")
+                ui_pch = compiler_id == "MSVC" and ui_flag and separate_logic and not sanitize_address
                 source = work / (label + "-source")
                 build_dir = work / (label + "-build")
                 sim = source / "src" / "sim"
@@ -150,6 +174,13 @@ class BenchmarkBuildTests(unittest.TestCase):
                 content_loader = source / "src" / "data" / "include" / "pat" / "data" / "content_loader.hpp"
                 content_loader.parent.mkdir(parents=True)
                 content_loader.write_text("// " + label + "\n", encoding="utf-8")
+                game_headers = [source / "src" / "game" / "include" / "pat" / "game" / name
+                                for name in ("world_view.hpp", "tooltip_view.hpp")]
+                ui_headers = [source / "src" / "engine" / "include" / "pat" / "engine" / "ui.hpp",
+                              source / "src" / "ui" / "include" / "pat" / "ui" / "text.hpp"]
+                for header in (*game_headers, *ui_headers):
+                    header.parent.mkdir(parents=True, exist_ok=True)
+                    header.write_text("// " + label + "\n", encoding="utf-8")
                 (source / "dummy.cpp").write_text("// No compilation is performed.\n", encoding="utf-8")
                 for name in names:
                     path = sim / (name + ".cpp")
@@ -167,7 +198,8 @@ endif()
 # Supply an unused archive rule so static targets also configure without a compiler.
 set(CMAKE_CXX_CREATE_STATIC_LIBRARY "${CMAKE_COMMAND} -E touch <TARGET>")
 foreach(target IN ITEMS simcli patriarch_stress patriarch_save_fixtures
-                        patriarch_content_rules patriarch_content)
+                        patriarch_content_rules patriarch_content patriarch_game
+                        patriarch_game_domains patriarch_spike patriarch_ui)
     add_library(${target} OBJECT dummy.cpp)
 endforeach()
 if(PATRIARCH_BUILD_BENCHMARKS)
@@ -185,7 +217,8 @@ add_subdirectory(src/sim)
 function(record_properties)
     get_property(targets DIRECTORY src/sim PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN ITEMS ${targets} simcli patriarch_stress bench patriarch_tests patriarch_ui_tests
-                            patriarch_save_fixtures patriarch_content_rules patriarch_content)
+                            patriarch_save_fixtures patriarch_content_rules patriarch_content
+                            patriarch_game patriarch_game_domains patriarch_spike patriarch_ui)
         if(NOT TARGET ${target})
             continue()
         endif()
@@ -248,10 +281,12 @@ endif()
 '''.replace("@FIXTURE_SOURCES@", fixture_sources), encoding="utf-8")
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
-                     "-DCMAKE_BUILD_TYPE=" + ("Debug" if sanitize_address else
-                                             "RelWithDebInfo" if logic_shard else "Release"),
+                     "-DCMAKE_BUILD_TYPE=" + ("Debug" if sanitize_address or label.endswith("-debug") else
+                                             "RelWithDebInfo" if logic_shard or separate_logic else "Release"),
                      "-DFIXTURE_COMPILER_ID=" + compiler_id,
                      "-DPATRIARCH_CI_LOGIC_SHARD=" + logic_shard,
+                     "-DPATRIARCH_CI_SEPARATE_LOGIC=" + ("ON" if separate_logic else "OFF"),
+                     "-DPATRIARCH_CI_UI_PCH=" + ("ON" if ui_flag else "OFF"),
                      "-DPATRIARCH_SANITIZE_ADDRESS=" + ("ON" if sanitize_address else "OFF"),
                      "-DFIXTURE_LINUX=" + ("ON" if label.startswith("linux-") else "OFF"),
                      "-DPATRIARCH_ENABLE_TRACY=" + ("ON" if label.startswith("linux-gcc-tracy") else "OFF"),
@@ -293,7 +328,7 @@ endif()
                         self.assertEqual(properties[label][target], "headers-NOTFOUND")
                     elif target not in reused:
                         expected = ["<vector>", world, command]
-                        if logic_pch and target == "patriarch_sim_runtime":
+                        if (logic_pch or ui_pch) and target == "patriarch_sim_runtime":
                             expected.extend(logic_headers)
                         self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertFalse(any(k.startswith("interface-") for k in properties[label]))
@@ -309,21 +344,29 @@ endif()
                         expected = ["<doctest/doctest.h>", world, command]
                         if logic_pch and target == "patriarch_tests":
                             expected.extend(logic_headers)
+                        if ui_pch and target == "patriarch_ui_tests":
+                            expected.extend(header.as_posix() for header in game_headers)
                         self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertEqual(properties[label]["patriarch_save_fixtures"].split(";"),
                                  [world] if logic_pch else ["headers-NOTFOUND"])
                 for target in ("patriarch_content_rules", "patriarch_content"):
                     self.assertEqual(properties[label][target].split(";"),
-                                     ["<algorithm>", "<array>", "<cstddef>", "<cstdint>", "<format>",
-                                      "<limits>", "<string>", "<string_view>", "<utility>", "<vector>",
-                                      content_loader.as_posix()] if logic_pch else ["headers-NOTFOUND"])
+                                     [*standard_headers, content_loader.as_posix()]
+                                     if logic_pch or ui_pch else ["headers-NOTFOUND"])
+                for target in ("patriarch_game", "patriarch_game_domains", "patriarch_spike"):
+                    self.assertEqual(properties[label][target].split(";"),
+                                     [*standard_headers, *(header.as_posix() for header in game_headers)]
+                                     if ui_pch else ["headers-NOTFOUND"])
+                self.assertEqual(properties[label]["patriarch_ui"].split(";"),
+                                 [*standard_headers, *(header.as_posix() for header in ui_headers),
+                                  "<RmlUi/Core.h>"] if ui_pch else ["headers-NOTFOUND"])
                 grouped = {k: v for k, v in properties[label].items() if k.startswith("grouped-")}
                 members = {k[len("batch-"):]: v for k, v in properties[label].items() if k.startswith("batch-")}
                 if require_bench:
                     owners = ("patriarch_sim_decisions", "patriarch_sim") if label == "baseline" else (
                         "patriarch_sim_ai", "patriarch_sim_army")
                     self.assertEqual(grouped, {"grouped-" + t: "GROUP" for t in (
-                        "patriarch_sim_model", "patriarch_sim", *owners)})
+                        "patriarch_sim_model", "patriarch_sim", "patriarch_sim_decisions", *owners)})
                     self.assertEqual(members, batches)
                 else:
                     self.assertFalse(grouped)
@@ -331,9 +374,12 @@ endif()
                 for name in ("ai/schedule", "ai/dynasty_agent"):
                     self.assertNotIn(name, members)
                 if with_bench:
-                    self.assertEqual(properties[label]["bench"].split(";"),
-                                     ["<array>", world, command, "<benchmark/benchmark.h>"]
-                                     if label == "linux-clang-bench" else ["<array>"])
+                    expected = ["<array>"]
+                    if require_bench or ui_pch:
+                        expected.extend([world, command, logic_headers[0], "<benchmark/benchmark.h>"])
+                    elif label == "linux-clang-bench":
+                        expected.extend([world, command, "<benchmark/benchmark.h>"])
+                    self.assertEqual(properties[label]["bench"].split(";"), expected)
                 else:
                     self.assertNotIn("bench", properties[label])
             self.assertNotEqual(properties["baseline"]["patriarch_sim"],

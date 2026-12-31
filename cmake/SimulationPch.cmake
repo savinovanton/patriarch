@@ -56,26 +56,58 @@ function(patriarch_simulation_precompile_model)
         endif()
     endforeach()
 
-    # Only the two optimized MSVC logic jobs use these additional headers.
-    # ASan shares the shard selection but must keep its own memory footprint.
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND PATRIARCH_CI_LOGIC_SHARD AND
-       NOT PATRIARCH_SANITIZE_ADDRESS)
-        foreach(target IN ITEMS patriarch_sim_runtime patriarch_tests)
-            if(TARGET "${target}")
-                target_precompile_headers("${target}" PRIVATE
-                    "${sim_dir}/include/pat/sim/simulation.hpp"
-                    "${sim_dir}/include/pat/sim/save.hpp")
-            endif()
-        endforeach()
-        if(TARGET patriarch_save_fixtures)
-            target_precompile_headers(patriarch_save_fixtures PRIVATE "${world_header}")
+    # Debug and ASan use the same split as the optimized jobs. Select the
+    # latter explicitly so the other jobs keep their original PCH footprint.
+    set(ui_pch FALSE)
+    set(simulation_header "${sim_dir}/include/pat/sim/simulation.hpp")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND NOT PATRIARCH_SANITIZE_ADDRESS)
+        if(PATRIARCH_CI_UI_PCH AND PATRIARCH_CI_SEPARATE_LOGIC)
+            set(ui_pch TRUE)
         endif()
-        foreach(target IN ITEMS patriarch_content_rules patriarch_content)
+        if(PATRIARCH_CI_LOGIC_SHARD OR ui_pch)
+            set(runtime_headers "${simulation_header}" "${sim_dir}/include/pat/sim/save.hpp")
+            if(TARGET patriarch_sim_runtime)
+                target_precompile_headers(patriarch_sim_runtime PRIVATE ${runtime_headers})
+            endif()
+            if(PATRIARCH_CI_LOGIC_SHARD AND TARGET patriarch_tests)
+                target_precompile_headers(patriarch_tests PRIVATE ${runtime_headers})
+            endif()
+            if(PATRIARCH_CI_LOGIC_SHARD AND TARGET patriarch_save_fixtures)
+                target_precompile_headers(patriarch_save_fixtures PRIVATE "${world_header}")
+            endif()
+            foreach(target IN ITEMS patriarch_content_rules patriarch_content)
+                if(TARGET "${target}")
+                    patriarch_precompile_msvc_headers("${target}"
+                        "${CMAKE_SOURCE_DIR}/src/data/include/pat/data/content_loader.hpp")
+                endif()
+            endforeach()
+        endif()
+    endif()
+
+    if(ui_pch)
+        set(game_headers
+            "${CMAKE_SOURCE_DIR}/src/game/include/pat/game/world_view.hpp"
+            "${CMAKE_SOURCE_DIR}/src/game/include/pat/game/tooltip_view.hpp")
+        foreach(target IN ITEMS patriarch_game_domains patriarch_game patriarch_spike)
             if(TARGET "${target}")
-                patriarch_precompile_msvc_headers("${target}"
-                    "${CMAKE_SOURCE_DIR}/src/data/include/pat/data/content_loader.hpp")
+                patriarch_precompile_msvc_headers("${target}" ${game_headers})
             endif()
         endforeach()
+        if(TARGET patriarch_ui_tests)
+            target_precompile_headers(patriarch_ui_tests PRIVATE ${game_headers})
+        endif()
+        # The UI library itself only depends on the renderer and view data.
+        if(TARGET patriarch_ui)
+            patriarch_precompile_msvc_headers(patriarch_ui
+                "${CMAKE_SOURCE_DIR}/src/engine/include/pat/engine/ui.hpp"
+                "${CMAKE_SOURCE_DIR}/src/ui/include/pat/ui/text.hpp" <RmlUi/Core.h>)
+        endif()
+    endif()
+
+    # Each benchmark executable builds this header from its own source tree.
+    if((PATRIARCH_BENCH_GATE_PCH OR ui_pch) AND TARGET bench)
+        target_precompile_headers(bench PRIVATE "${world_header}" "${command_header}"
+                                  "${simulation_header}" <benchmark/benchmark.h>)
     endif()
 
     # Each tool has its own include paths and definitions. Keep these PCH
