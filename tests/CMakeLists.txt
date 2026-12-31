@@ -108,6 +108,7 @@ add_executable(patriarch_tests
     ${CMAKE_SOURCE_DIR}/tools/simcli/ai_statistics.cpp
     ${CMAKE_SOURCE_DIR}/tools/simcli/ai_report.cpp
     ai_utility_test.cpp
+    ai_goal_affinity_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
     diplomacy_content_test.cpp
@@ -287,6 +288,7 @@ add_executable(patriarch_tests
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp
+    diplomacy_acceptance_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp

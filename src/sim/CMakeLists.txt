@@ -22,6 +22,7 @@ set(sim_sources
     ai/utility.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
+    include/pat/sim/ai/goal_affinity.hpp
     include/pat/sim/ai/text.hpp
     ai/text.cpp
     include/pat/sim/army/text.hpp
@@ -106,8 +107,10 @@ set(sim_sources
     include/pat/sim/diplomacy/text.hpp
     include/pat/sim/diplomacy/tables.hpp
     include/pat/sim/diplomacy/opinion.hpp
+    include/pat/sim/diplomacy/acceptance.hpp
     include/pat/sim/diplomacy/relations.hpp
     diplomacy/opinion.cpp
+    diplomacy/acceptance.cpp
     diplomacy/relations.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
