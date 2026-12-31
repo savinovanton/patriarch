@@ -1,0 +1,79 @@
+<rml>
+<head>
+    <title>Treasury</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="treasury.rcss"/>
+</head>
+<body id="treasury" data-model="treasury" data-event-keydown="key()">
+<div id="treasury-shield"></div>
+<div id="treasury-canvas">
+<div id="treasury-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="treasury-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <svg id="treasury-symbol" data-attr-src="icons + '/coin.svg'"/>
+    <div id="treasury-heading">{{ heading }}</div>
+    <div id="treasury-subtitle">{{ subtitle }}</div>
+    <div id="treasury-balance-panel">
+        <div id="treasury-balance-label">{{ balance_label }}</div>
+        <div id="treasury-balance">{{ balance }}</div>
+    </div>
+    <button id="treasury-close" class="btn" data-event-click="act('close')"
+            data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="treasury-header-rule"></div>
+    <div id="treasury-section-0" class="treasury-section">
+        <div id="treasury-title-0" class="treasury-section-title">{{ title_0 }}</div>
+        <div class="treasury-section-rule"></div>
+        <div id="treasury-rows-0" class="treasury-rows">
+            <div class="treasury-row" data-for="item : rows_0">
+                <button class="btn treasury-choice" data-if="item.linked" data-attr-id="item.id"
+                        data-class-is-disabled="!item.enabled" data-attr-aria-disabled="!item.enabled"
+                        data-attr-data-treasury-key="item.key" data-event-click="choose()"><span class="treasury-row-text">{{ item.text }}</span></button>
+                <div class="treasury-readonly" data-if="!item.linked" data-attr-id="item.id">{{ item.text }}</div>
+                <div class="treasury-denial" data-if="item.denial != ''">{{ item.denial }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="treasury-section-1" class="treasury-section">
+        <div id="treasury-title-1" class="treasury-section-title">{{ title_1 }}</div>
+        <div class="treasury-section-rule"></div>
+        <div id="treasury-rows-1" class="treasury-rows">
+            <div class="treasury-row" data-for="item : rows_1">
+                <button class="btn treasury-choice" data-if="item.linked" data-attr-id="item.id"
+                        data-class-is-disabled="!item.enabled" data-attr-aria-disabled="!item.enabled"
+                        data-attr-data-treasury-key="item.key" data-event-click="choose()"><span class="treasury-row-text">{{ item.text }}</span></button>
+                <div class="treasury-readonly" data-if="!item.linked" data-attr-id="item.id">{{ item.text }}</div>
+                <div class="treasury-denial" data-if="item.denial != ''">{{ item.denial }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="treasury-section-2" class="treasury-section">
+        <div id="treasury-title-2" class="treasury-section-title">{{ title_2 }}</div>
+        <div class="treasury-section-rule"></div>
+        <div id="treasury-rows-2" class="treasury-rows">
+            <div class="treasury-row" data-for="item : rows_2">
+                <button class="btn treasury-choice" data-if="item.linked" data-attr-id="item.id"
+                        data-class-is-disabled="!item.enabled" data-attr-aria-disabled="!item.enabled"
+                        data-attr-data-treasury-key="item.key" data-event-click="choose()"><span class="treasury-row-text">{{ item.text }}</span></button>
+                <div class="treasury-readonly" data-if="!item.linked" data-attr-id="item.id">{{ item.text }}</div>
+                <div class="treasury-denial" data-if="item.denial != ''">{{ item.denial }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="treasury-notice" data-attr-title="notice">{{ notice }}</div>
+    <div id="treasury-footer-rule"></div>
+    <div id="treasury-actions">
+        <button class="btn treasury-action" data-for="item : actions" data-attr-id="item.id"
+                data-class-btn-primary="item.primary" data-class-is-disabled="!item.enabled"
+                data-attr-aria-disabled="!item.enabled" data-attr-title="item.denial"
+                data-attr-aria-describedby="'treasury-notice'" data-attr-data-treasury-key="item.key" data-event-click="choose()">
+            <span class="treasury-action-text" data-attr-id="item.id + '-text'">{{ item.text }}</span>
+        </button>
+    </div>
+</div>
+</div>
+</body>
+</rml>

@@ -79,14 +79,18 @@ def asan_jobs(count: int) -> frozenset[str]:
     return frozenset(f"MSVC AddressSanitizer (shard {i}/{count})" for i in range(1, count + 1))
 
 
+def optimized_logic_jobs(count: int) -> frozenset[str]:
+    return frozenset(f"MSVC relwithdebinfo (logic {i}/{count})" for i in range(1, count + 1))
+
+
 # Keep the expected check names in sync with .github/workflows/ci.yml.
 # A green preview or a partially published check suite is not the full matrix.
 ASAN_JOBS = asan_jobs(4)
-CI_JOBS = ASAN_JOBS | frozenset({
+OPTIMIZED_LOGIC_SHARDS = optimized_logic_jobs(3)
+CI_JOBS = ASAN_JOBS | OPTIMIZED_LOGIC_SHARDS | frozenset({
     "clang-format", "asset license registry", "contentlint (data/ and localisation)",
     "MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)",
     "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
-    "MSVC relwithdebinfo (logic 1/2)", "MSVC relwithdebinfo (logic 2/2)",
     "clang-cl debug", "clang-cl relwithdebinfo",
     "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
     "Linux gcc Tracy client", "clang-tidy (report only)",

@@ -52,6 +52,7 @@ patriarch_copy_asan_runtime(patriarch_spike)
 set_target_properties(patriarch_spike PROPERTIES FOLDER "apps")
 target_sources(patriarch_spike PRIVATE succession_cards.cpp succession_cards.hpp
     army_windows.cpp army_windows.hpp army_orders_review.cpp
+    treasury_windows.cpp treasury_windows.hpp
     crisis_windows.cpp crisis_windows.hpp
     marriage_windows.cpp marriage_windows.hpp decision_submit.hpp
     decision_review.cpp decision_review.hpp

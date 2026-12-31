@@ -79,15 +79,11 @@ patriarch_benchmark_group(patriarch_sim_model world_pregnancy
 patriarch_benchmark_group(patriarch_sim_model world_religion
     world_religion relations_model marriage_check roster_commands)
 patriarch_benchmark_group(patriarch_sim_model conception
-    conception court_portfolio_rules game_query)
+    conception court_portfolio_rules game_query influence_rules marriage_rules opinion)
 patriarch_benchmark_group(patriarch_sim_model crisis_rules
     crisis_rules demography marriage_text)
 patriarch_benchmark_group(patriarch_sim_model date
-    date dynasty_standing names)
-patriarch_benchmark_group(patriarch_sim_model influence_rules
-    influence_rules marriage_rules opinion)
-patriarch_benchmark_group(patriarch_sim_model succession
-    succession succession_commands traits)
+    date dynasty_standing names succession succession_commands traits)
 patriarch_benchmark_group(patriarch_sim_model court_rules
     court_servants events/catalog_ai court_rules)
 
@@ -131,6 +127,12 @@ patriarch_benchmark_group(patriarch_sim_decisions crisis_plot_math
     crisis_plot_math crisis_plot_ai crisis_phase)
 patriarch_benchmark_group(patriarch_sim_decisions crisis_claim_actions
     crisis_claim_actions crisis_throne crisis_stance crisis_suspicion)
+patriarch_benchmark_group(patriarch_sim_decisions court_commands
+    court_commands crisis_stability)
+patriarch_benchmark_group(patriarch_sim_decisions crisis_plot
+    crisis_plot court_ai court_petition)
+patriarch_benchmark_group(patriarch_sim_decisions crisis_consequences
+    crisis_consequences crisis_denunciation crisis_coup)
 
 patriarch_benchmark_group(patriarch_sim_events events_catalog_doc
     events/catalog_doc events/disasm events/dev_console)
@@ -200,3 +202,20 @@ patriarch_benchmark_group(patriarch_sim marriage_envoy
     marriage_envoy marriage_godparents marriage_candidates marriage_matchmaker)
 patriarch_benchmark_group(patriarch_sim marriage_score
     marriage_score marriage_weddings)
+
+# Each serializer has its own anonymous row/section helpers. Pair it with a
+# different domain rather than merging serializers with conflicting helpers.
+patriarch_benchmark_group(patriarch_sim world_io
+    world_io relations_systems)
+patriarch_benchmark_group(patriarch_sim world_court_io
+    world_court_io world_crisis)
+patriarch_benchmark_group(patriarch_sim world_crisis_io
+    world_crisis_io succession_disputes)
+patriarch_benchmark_group(patriarch_sim world_family_io
+    world_family_io succession_regency)
+patriarch_benchmark_group(patriarch_sim world_game_io
+    world_game_io relations_commands)
+patriarch_benchmark_group(patriarch_sim world_ai_io
+    world_ai_io marriage_tonsure)
+patriarch_benchmark_group(patriarch_sim world_diplomacy_io
+    world_diplomacy_io marriage_negotiations)

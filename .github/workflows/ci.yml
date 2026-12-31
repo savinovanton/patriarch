@@ -134,15 +134,20 @@ jobs:
             preset: relwithdebinfo
             tree: win-msvc
             timeout_minutes: 120
-          - check: relwithdebinfo (logic 1/2)
+          - check: relwithdebinfo (logic 1/3)
             preset: logic-relwithdebinfo
             tree: win-msvc-logic
             logic_shard: 1
             timeout_minutes: 120
-          - check: relwithdebinfo (logic 2/2)
+          - check: relwithdebinfo (logic 2/3)
             preset: logic-relwithdebinfo
             tree: win-msvc-logic
             logic_shard: 2
+            timeout_minutes: 120
+          - check: relwithdebinfo (logic 3/3)
+            preset: logic-relwithdebinfo
+            tree: win-msvc-logic
+            logic_shard: 3
             timeout_minutes: 120
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
@@ -161,6 +166,7 @@ jobs:
             --preset ${{ matrix.tree }}
             ${{ matrix.tree == 'win-msvc' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
             ${{ matrix.logic_shard && format('-DPATRIARCH_CI_LOGIC_SHARD={0}', matrix.logic_shard) || '' }}
+            ${{ matrix.preset == 'relwithdebinfo' && '-DPATRIARCH_CI_UI_PCH=ON' || '' }}
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
@@ -338,7 +344,7 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 95
     steps:
       - name: Free Android SDK space on the hosted Tracy runner
         if: runner.environment == 'github-hosted' && runner.os == 'Linux'
@@ -361,6 +367,7 @@ jobs:
             --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
             ${{ env.GCC_LINK_CMAKE_OPTIONS }} ${{ env.GCC_DEBUG_CMAKE_OPTIONS }}
             -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test

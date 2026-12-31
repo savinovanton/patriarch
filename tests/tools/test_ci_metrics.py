@@ -22,7 +22,8 @@ class MatrixMetricsTest(unittest.TestCase):
             return metrics.collect()
 
     def test_current_and_historical_matrices_are_sampled(self):
-        for names, count in ((metrics.CI_JOBS, 21), (metrics.THREE_SHARD_ASAN_CI_JOBS, 20),
+        for names, count in ((metrics.CI_JOBS, 22), (metrics.TWO_SHARD_LOGIC_CI_JOBS, 21),
+                             (metrics.THREE_SHARD_ASAN_CI_JOBS, 20),
                              (metrics.SPLIT_DEBUG_CI_JOBS, 17),
                              (metrics.PREVIOUS_CI_JOBS, 15),
                              (metrics.HISTORICAL_CI_JOBS, 14)):
@@ -34,7 +35,8 @@ class MatrixMetricsTest(unittest.TestCase):
                 self.assertEqual(result["successful_pr_ci"]["n"], 1)
 
     def test_current_matrix_requires_every_job(self):
-        for names in (metrics.CI_JOBS, metrics.THREE_SHARD_ASAN_CI_JOBS):
+        for names in (metrics.CI_JOBS, metrics.TWO_SHARD_LOGIC_CI_JOBS,
+                      metrics.THREE_SHARD_ASAN_CI_JOBS):
             for missing in names:
                 with self.subTest(count=len(names), missing=missing):
                     result = self.collect(self.jobs(names - {missing}))
@@ -59,6 +61,10 @@ class MatrixMetricsTest(unittest.TestCase):
     def test_incomplete_mix_of_old_and_new_jobs_is_not_sampled(self):
         for names in (
             metrics.SPLIT_DEBUG_CI_JOBS | {"MSVC relwithdebinfo (logic 1/2)"},
+            metrics.TWO_SHARD_LOGIC_CI_JOBS | {"MSVC relwithdebinfo (logic 1/3)"},
+            metrics.CI_JOBS | metrics.optimized_logic_jobs(2),
+            (metrics.CI_JOBS - {"MSVC relwithdebinfo (logic 3/3)"})
+                | metrics.optimized_logic_jobs(2),
             metrics.THREE_SHARD_ASAN_CI_JOBS | {"MSVC AddressSanitizer (shard 1/4)"},
             metrics.CI_JOBS | metrics.THREE_SHARD_ASAN_JOBS,
             (metrics.CI_JOBS - {"MSVC AddressSanitizer (shard 4/4)"})

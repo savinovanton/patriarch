@@ -167,6 +167,7 @@ struct HudWindow::Impl {
     HudSnapshot snapshot;
     std::function<void(const std::string&)> on_nav;
     std::function<void(const std::string&)> on_mode;
+    std::function<void()> on_treasury;
     std::function<void()> on_goals;
     std::function<void(std::uint32_t)> on_founder_search;
 
@@ -521,14 +522,26 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
     ctor.Bind("history", &m->history);
     ctor.Bind("history_open", &m->history_open);
     ctor.Bind("has_goals", &m->has_goals);
-    ctor.BindEventCallback(
-        "toggle_history", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-            if (m->has_influence && !args.empty() && args[0].Get<Rml::String>() == "influence") {
-                m->history_open = !m->history_open;
-                m->handle.DirtyVariable("history_open");
-                m->refresh_overlays();
-            }
-        });
+    ctor.BindEventCallback("toggle_history",
+                           [m](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args) {
+                               if (args.empty()) {
+                                   return;
+                               }
+                               const auto key = args[0].Get<Rml::String>();
+                               if (key == "treasury") {
+                                   const auto& resources = m->snapshot.resources;
+                                   const auto resource = std::ranges::find(resources, key, &HudResource::key);
+                                   if (resource != resources.end() && resource->ready && m->on_treasury) {
+                                       event.StopPropagation();
+                                       auto handler = m->on_treasury;
+                                       handler();
+                                   }
+                               } else if (key == "influence" && m->has_influence) {
+                                   m->history_open = !m->history_open;
+                                   m->handle.DirtyVariable("history_open");
+                                   m->refresh_overlays();
+                               }
+                           });
     ctor.Bind("nav", &m->nav);
     ctor.Bind("system", &m->system);
     ctor.Bind("active", &m->active);
@@ -721,6 +734,10 @@ void HudWindow::set_mode_handler(std::function<void(const std::string&)> handler
 
 void HudWindow::press_mode(std::string_view key) {
     impl_->press_mode(key);
+}
+
+void HudWindow::set_treasury_handler(std::function<void()> handler) {
+    impl_->on_treasury = std::move(handler);
 }
 
 void HudWindow::set_goals_handler(std::function<void()> handler) {

@@ -28,6 +28,7 @@ set(game_sources
     include/pat/game/servants_view.hpp
     include/pat/game/credits_view.hpp
     include/pat/game/economy_view.hpp
+    include/pat/game/treasury_orders.hpp
     include/pat/game/event_log_view.hpp
     include/pat/game/event_text.hpp
     include/pat/game/event_option_view.hpp
@@ -130,6 +131,7 @@ set(game_sources
     save_service.cpp
     season.cpp
     succession_view.cpp
+    treasury_orders.cpp
     treasury_view.cpp
     tooltip_view.cpp
     world_view.cpp)

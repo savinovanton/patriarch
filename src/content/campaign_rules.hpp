@@ -26,6 +26,7 @@ struct CampaignRules {
     std::vector<sim::Command> start_events;
     std::shared_ptr<const data::ContentRegistry> registry;
     std::vector<sim::ProvinceId> court_region;
+    bool original_roster = false;
 };
 
 namespace detail {
@@ -37,6 +38,10 @@ namespace detail {
                                                            std::string_view key);
 void install_campaign_house_systems(sim::Simulation& simulation, const CampaignRules& campaign);
 void install_campaign_events(sim::Simulation& simulation, const SessionContent& content);
+/// Only fresh campaigns use these defaults. Restoring a saved World never calls this initializer.
+void install_campaign_opening(const ScenarioDefinition& definition,
+                              ScenarioPeopleSetup& setup,
+                              const sim::game::FoundingRules& rules);
 
 }  // namespace detail
 }  // namespace pat::content

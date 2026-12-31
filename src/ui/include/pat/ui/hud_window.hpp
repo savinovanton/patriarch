@@ -83,6 +83,9 @@ public:
     void set_mode_handler(std::function<void(const std::string&)> handler);
     void press_mode(std::string_view key);
 
+    /// Optional shortcut from the ready treasury resource in the top bar.
+    void set_treasury_handler(std::function<void()> handler);
+
     /// Shows the campaign goal button while a handler is installed.
     void set_goals_handler(std::function<void()> handler);
 

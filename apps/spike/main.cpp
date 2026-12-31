@@ -11,6 +11,7 @@
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
 #include "army_windows.hpp"
+#include "treasury_windows.hpp"
 #include "council_dialog.hpp"
 #include "crisis_windows.hpp"
 #include "feud_toasts.hpp"
@@ -1850,6 +1851,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::spike::FeudToasts> feud_toasts;
     std::unique_ptr<pat::spike::JournalSession> journal;
     std::unique_ptr<pat::spike::ArmyWindows> army_windows;
+    std::unique_ptr<pat::spike::TreasuryWindows> treasury_windows;
     auto speed_before_review = pat::sim::Speed::Paused;
     pat::ui::FamilyId review_from_character;
     // Loading a different session resets the queue separately. Every publication inside the
@@ -1870,7 +1872,7 @@ int main(int argc, char** argv) {
     };
     const auto reviewing_order = [&] {
         return (council && council->visible()) || (relations && relations->visible()) ||
-               (army_windows && army_windows->reviewing());
+               (army_windows && army_windows->reviewing()) || (treasury_windows && treasury_windows->reviewing());
     };
     bool council_decision_applied = false;
     pat::sim::DynastyId book_dynasty;
@@ -1882,6 +1884,13 @@ int main(int argc, char** argv) {
     bool province_dirty = true;
     std::uint64_t province_seen_version = ~static_cast<std::uint64_t>(0);
     const auto province_default_rules = pat::sim::economy::EconomyRules::defaults();
+    const auto selected_estate = [&] {
+        if (selected == 0)
+            return pat::sim::ProvinceId{};
+        if (map_to_world.empty())
+            return pat::sim::ProvinceId(static_cast<std::uint32_t>(selected - 1));
+        return selected < map_to_world.size() ? map_to_world[selected] : pat::sim::ProvinceId{};
+    };
     std::unique_ptr<pat::ui::TimeBar> time_bar;           // likewise
     std::unique_ptr<pat::ui::HudWindow> hud;              // likewise
     std::unique_ptr<pat::ui::CreditsWindow> credits;      // likewise: the "Титры" window, opened from the menu
@@ -2185,6 +2194,33 @@ int main(int argc, char** argv) {
                                         runner->installed_rules(), session.campaign_portfolios(),
                                         campaign_names(world), province_label(world.army().meta.capital)};
     };
+    const auto economy_options = [&](const pat::sim::World& world) {
+        pat::game::EconomyViewOptions options;
+        options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
+            if (succession)
+                return pat::game::succession_holding_name(ui_loc, province_id);
+            return province_label(province_id);
+        };
+        if (succession) {
+            options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
+                return pat::game::succession_house_name(ui_loc, dynasty);
+            };
+        } else if (campaign) {
+            options.dynasty_name = campaign_names(world).house;
+            options.court_rules = session.court_rules.get();
+            options.traits = session.traits.get();
+        } else if (opt.lang == "en") {
+            options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
+                return pat::spike::teaser_latin_house(pat::game::dynasty_name(dynasty));
+            };
+        }
+        return options;
+    };
+    const auto preview_treasury = [&](const pat::sim::World& world, pat::ui::TreasurySelection choice) {
+        const auto options = economy_options(world);
+        return pat::game::preview_treasury(
+            {ui_loc, world, pat::sim::game::player_dynasty(world), *session.economy_rules, options}, choice);
+    };
     const auto army_context = [&](const pat::sim::World& world) {
         return pat::game::ArmyContext{ui_loc, world, pat::sim::game::player_dynasty(world),
                                       runner->installed_rules(), campaign_names(world), province_label};
@@ -2227,6 +2263,8 @@ int main(int argc, char** argv) {
             court_windows->reset();
         if (army_windows)
             army_windows->reset();
+        if (treasury_windows)
+            treasury_windows->reset();
         if (journal)
             journal->reset();
         if (ai_window && ai_window->visible())
@@ -2277,6 +2315,22 @@ int main(int argc, char** argv) {
             } else {
                 leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
             }
+        }
+    };
+    const auto open_treasury = [&](pat::ui::TreasurySelection choice) {
+        if (!treasury_windows || !session.economy_rules || story_pause || !begin_campaign_sheet())
+            return;
+        const auto player = pat::sim::game::player_dynasty(*world_snapshot);
+        if ((choice.page == pat::ui::TreasuryPage::Projects &&
+             !pat::game::can_manage_estate(*world_snapshot, player, pat::sim::ProvinceId(choice.province))) ||
+            !treasury_windows->open(world_snapshot, choice)) {
+            province_dirty = true;
+            leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
+            return;
+        }
+        if (province && province_open) {
+            province_open = false;
+            province->show(false);
         }
     };
     const auto open_army = [&](bool urgent = false) {
@@ -3236,6 +3290,24 @@ int main(int argc, char** argv) {
                 return 1;
             }
             army_windows = std::move(army_result).value();
+            auto treasury_result = pat::spike::TreasuryWindows::create(
+                *ui, PATRIARCH_SPIKE_UI_DIR, ui_loc,
+                {preview_treasury, [&] { return runner->latest_snapshot(); },
+                 [&] { return runner->request_checkpoint(pat::sim::CheckpointKind::OrderReview); },
+                 submit_decision, [&] { leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed); }});
+            if (!treasury_result) {
+                PAT_LOG_ERROR("spike", "treasury: {}", treasury_result.error().message);
+                return 1;
+            }
+            treasury_windows = std::move(treasury_result).value();
+            hud->set_treasury_handler([&] { open_treasury({}); });
+            if (province) {
+                province->set_manage_handler([&] {
+                    const auto estate = selected_estate();
+                    if (province_open && estate.valid())
+                        open_treasury({pat::ui::TreasuryPage::Projects, estate.value()});
+                });
+            }
             hud->set_founder_search_handler([&](std::uint32_t member) {
                 if (!runner || before_campaign_sheet || decision_sent || decision || story_pause ||
                     reviewing_order() || (marriage && marriage->visible()) || menu->visible() ||
@@ -4196,6 +4268,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (goals && goals->visible() && !decision_sent) {
             refresh_goals();
         }
+        if (treasury_windows && treasury_windows->visible() && !decision_sent)
+            treasury_windows->publish(world_snapshot);
         if (court_windows && court_windows->visible() && !decision_sent) {
             court_windows->publish(world_snapshot);
             hud->set_active_nav(court_windows->active_nav());
@@ -4437,34 +4511,14 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             const auto version = frame_version;
             if (province && province_open && hud_visible &&
                 (province_dirty || province_seen_version != version)) {
-                const pat::sim::ProvinceId id =
-                    map_to_world.empty()
-                        ? pat::sim::ProvinceId(static_cast<std::uint32_t>(selected - 1))
-                        : (selected < map_to_world.size() ? map_to_world[selected] : pat::sim::ProvinceId{});
-                pat::game::EconomyViewOptions options;
-                options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
-                    if (succession) {
-                        return pat::game::succession_holding_name(ui_loc, province_id);
-                    }
-                    return province_label(province_id);
-                };
-                // Use the rules installed in the simulation; --dev presentation reloads cannot replace them.
-                if (succession) {
-                    options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
-                        return pat::game::succession_house_name(ui_loc, dynasty);
-                    };
-                } else if (campaign) {
-                    options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
-                        return pat::game::campaign_house_name(*preview->definition, *world_snapshot, dynasty, ui_loc);
-                    };
-                } else if (opt.lang == "en") {
-                    options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
-                        return pat::spike::teaser_latin_house(pat::game::dynasty_name(dynasty));
-                    };
-                }
+                const auto id = selected_estate();
+                const auto options = economy_options(*world_snapshot);
                 const auto& rules = session.economy_rules ? *session.economy_rules : province_default_rules;
+                const auto manager = treasury_windows && session.economy_rules
+                                         ? pat::sim::game::player_dynasty(*world_snapshot)
+                                         : pat::sim::DynastyId{};
                 province->set_snapshot(
-                    pat::game::province_snapshot(ui_loc, *world_snapshot, id, rules, options));
+                    pat::game::province_snapshot(ui_loc, *world_snapshot, id, rules, options, manager));
                 if (tooltips) {
                     tooltips->refresh();
                 }
@@ -5032,6 +5086,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (army_windows && army_windows->visible()) {
                     army_windows->frame_presented();
                 }
+                if (treasury_windows && treasury_windows->visible())
+                    treasury_windows->frame_presented();
             }
             min_trees = std::min(min_trees, view->last_tree_count());
             max_trees = std::max(max_trees, view->last_tree_count());

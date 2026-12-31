@@ -204,10 +204,12 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
         // Old replays address people by their original IDs. Recreate their actual initial
         // world, court and crisis before applying any orders, including the founding orders.
         bool trimmed = false;
-        for (auto& house : definition.houses) {
-            if (house.branch_offset) {
-                house.people.resize(*house.branch_offset);
-                trimmed = true;
+        if (previous->campaign->original_roster) {
+            for (auto& house : definition.houses) {
+                if (house.branch_offset) {
+                    house.people.resize(*house.branch_offset);
+                    trimmed = true;
+                }
             }
         }
         if (trimmed) {
@@ -223,10 +225,9 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
                 return error(Session, "cannot restore the recorded M1 profile");
         }
         session.value() = *previous;
-    } else if (scenario_war(definition) &&
-               !(record.id && record.identity && record.id == session.value().*record.identity)) {
-        // The last civilian profile has the same 103 people. A replay of that start must
-        // neither trim the collateral branches nor install military systems midway.
+    } else if (scenario_war(definition)) {
+        // All released civilian starts were handled above. The new opening hash without
+        // its military binding is an intermediate value, never a playable civilian profile.
         auto graph = load_province_graph_content(source, kM1GraphId);
         if (!graph)
             return error(Session, format_errors(graph.error()));
@@ -235,7 +236,6 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
         if (!army)
             return error(Session, army.error().message);
         auto& current = session.value();
-        current.legacy_campaign = std::make_shared<const SessionContent>(current);
         current.army = std::make_shared<const detail::CampaignArmy>(std::move(army).value());
         // The previous identity already binds the roster, military_setup and economy.
         // Add the real province graph and initial front to saves and to event-aware replays.
@@ -248,10 +248,24 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
             hash.u64(current.army->rules_hash);
             return hash.value();
         };
-        current.content_hash = wartime_id(current.content_hash);
-        current.replay_id = wartime_id(current.replay_id);
+        const auto bind_war = [&](SessionContent& profile) {
+            profile.army = current.army;
+            profile.content_hash = wartime_id(profile.content_hash);
+            profile.replay_id = wartime_id(profile.replay_id);
+        };
+        // The last military start predates inherited policies and neutral piety. It has the
+        // same roster and army, and remains ahead of the published civilian predecessors.
+        auto previous_war = std::make_shared<SessionContent>(*current.legacy_campaign);
+        bind_war(*previous_war);
+        previous_war->legacy_campaign = current.legacy_campaign;
+        current.legacy_campaign = std::move(previous_war);
+        bind_war(current);
         setup.world.set_army_rules_hash(current.army->rules_hash);
+        if (auto saved_war = current.previous_campaign_for(record.id, record.identity)) {
+            current = *saved_war;
+        }
     }
+    detail::install_campaign_opening(definition, setup, session.value().campaign->founding);
     setup.world.set_economy_rules_hash(session.value().content_hash);
 
     if (!callbacks.enter(StartStage::Orders, 74))

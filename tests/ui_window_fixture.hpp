@@ -35,8 +35,8 @@ struct UiWindowFixture {
     explicit UiWindowFixture(const char* document, Args&&... args)
         : UiWindowFixture(engine::PixelSize{1920, 1080}, document, std::forward<Args>(args)...) {}
 
-    template <class... Args>
-    UiWindowFixture(engine::PixelSize size, const char* document, Args&&... args) : pixel_size(size) {
+    // Window hosts construct and register their own RmlUi model once in this context.
+    explicit UiWindowFixture(engine::PixelSize size) : pixel_size(size) {
         engine::RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -51,6 +51,10 @@ struct UiWindowFixture {
         REQUIRE(ui_created.has_value());
         ui = std::move(ui_created).value();
         install_game_theme(*ui);
+    }
+
+    template <class... Args>
+    UiWindowFixture(engine::PixelSize size, const char* document, Args&&... args) : UiWindowFixture(size) {
         auto w = Window::create(*ui,
                                 std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / document,
                                 std::forward<Args>(args)...,

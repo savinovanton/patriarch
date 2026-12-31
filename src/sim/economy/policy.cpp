@@ -89,6 +89,18 @@ void bind_policy_levels(World& world, const EconomyRules& rules) noexcept {
                                           static_cast<std::uint8_t>(rules.recruit.level_count));
 }
 
+void inherit_province_policies(World& world, ProvinceId province) noexcept {
+    if (!world.economy_present() || !world.exists(province) ||
+        world.economy().provinces.owner_kind[province.index()] !=
+            static_cast<std::uint8_t>(OwnerKind::Dynasty)) {
+        return;
+    }
+    auto columns = world.economy_columns_mut();
+    columns.tax_policy[province.index()] = kPolicyDefault;
+    columns.recruit_policy[province.index()] = kPolicyDefault;
+    world.invalidate_province_modifiers(province);
+}
+
 std::uint8_t dynasty_tax_level(const World& world, const EconomyRules& rules, DynastyId dynasty) noexcept {
     return dynasty_level(world, dynasty, rules.tax.default_level, world.economy().dynasties.tax_policy);
 }

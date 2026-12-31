@@ -1,6 +1,7 @@
 #include "pat/game/province_view.hpp"
 
 #include "pat/game/tooltip_view.hpp"
+#include "pat/game/treasury_orders.hpp"
 #include "pat/game/world_view.hpp"
 
 #include <algorithm>
@@ -97,7 +98,8 @@ ui::ProvinceSnapshot province_snapshot(const loc::Localizer& loc,
                                        const sim::World& world,
                                        sim::ProvinceId province,
                                        const sim::economy::EconomyRules& rules,
-                                       const EconomyViewOptions& options) {
+                                       const EconomyViewOptions& options,
+                                       sim::DynastyId manager) {
     ui::ProvinceSnapshot out;
     if (!world.exists(province)) {
         return out;
@@ -112,9 +114,18 @@ ui::ProvinceSnapshot province_snapshot(const loc::Localizer& loc,
     out.garrison = loc.format("ui.province_window.view.unavailable");
     out.garrison_explanation =
         unavailable(loc, "ui.province_window.view.garrison", "ui.province_window.view.garrison.unavailable");
-    out.manage_explanation =
-        unavailable(loc, "ui.province_window.view.manage", "ui.province_window.view.manage.unavailable");
-    out.manage_explanation.tone = ui::TipTone::Warning;
+    out.manage_available = out.economy.available && can_manage_estate(world, manager, province);
+    if (out.manage_available) {
+        out.manage_explanation.label = loc.format("ui.province_window.view.manage");
+        out.manage_explanation.lines.push_back(loc.format("ui.treasury.order.manage"));
+    } else {
+        out.manage_explanation = unavailable(loc,
+                                             "ui.province_window.view.manage",
+                                             manager.valid() && out.economy.available
+                                                 ? "ui.treasury.order.not_owned"
+                                                 : "ui.province_window.view.manage.unavailable");
+        out.manage_explanation.tone = ui::TipTone::Warning;
+    }
     if (!out.economy.available) {
         out.order = loc.format("ui.province_window.view.unavailable");
         out.state = loc.format("ui.province_window.view.state.unavailable");

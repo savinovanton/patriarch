@@ -29,6 +29,7 @@ CharacterId create_founding_family(World& world,
         init.portrait = choose_portrait(names, rng, init.sex, life_stage(birth.rules, age));
         init.skills = inherit_skills(birth.rules, world.characters(), init.mother, init.father, rng);
         init.fertility = derived_fertility(birth.rules, age, init.health);
+        init.piety = rules.opening_piety();
         return world.create_character(init);
     };
 

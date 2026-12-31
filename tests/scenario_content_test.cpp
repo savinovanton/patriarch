@@ -16,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "campaign_rules.hpp"
 #include "court_fixture.hpp"
 #include "scenario_source.hpp"
 
@@ -493,6 +494,54 @@ TEST_CASE("scenario people: build three generations across houses with stable se
     REQUIRE(secondary != nullptr);
     CHECK(secondary->goal == sim::game::Goal::Office);
     CHECK_FALSE(player_session.world().economy_present());
+}
+
+TEST_CASE("scenario people: M1 opening piety preserves explicit zero and early starts") {
+    for (const auto date : {"1703.01.01", "1699.01.01"}) {
+        CAPTURE(date);
+        auto source = scenario_source();
+        auto manifest = std::string(kManifest);
+        court_fixture::replace_once(manifest, "1703.01.01", date);
+        source.add("scenarios/fixture/scenario.pd", std::move(manifest));
+        auto people = std::string(kHouses);
+        court_fixture::replace_once(people, "p \"peter\" {", "p \"peter\" { piety = 0");
+        court_fixture::replace_once(people, "p \"head\" {", "p \"head\" { piety = 100");
+        source.add("scenarios/fixture/houses.pd", std::move(people));
+        auto loaded = content::load_scenario(source, "fixture");
+        REQUIRE_MESSAGE(loaded.has_value(), (loaded ? "" : content::format_errors(loaded.error())));
+        auto built = content::build_scenario_world(loaded.value(), 7);
+        REQUIRE_MESSAGE(built.has_value(), (built ? "" : content::format_errors(built.error())));
+        auto& setup = built.value();
+        const auto piety = [&](const char* key) {
+            return setup.world.characters().piety[setup.people.at(key).index()];
+        };
+        const auto check_explicit = [&] {
+            CHECK(piety("crown.peter") == core::Fixed32::zero());
+            CHECK(piety("test.head") == core::Fixed32::from_int(100));
+        };
+        sim::game::FoundingRules rules;
+        content::detail::install_campaign_opening(loaded.value(), setup, rules);
+        check_explicit();
+        CHECK(piety("test.heir") == core::Fixed32::zero());
+        rules.inherited_opening = true;
+        content::detail::install_campaign_opening(loaded.value(), setup, rules);
+        check_explicit();
+        CHECK(piety("test.heir") == core::Fixed32::from_int(50));
+    }
+}
+
+TEST_CASE("scenario people: piety outside the scale is rejected at its source") {
+    for (const auto value : {"-1", "101"}) {
+        auto source = scenario_source();
+        auto people = std::string(kHouses);
+        court_fixture::replace_once(people, "p \"peter\" {", std::format("p \"peter\" {{ piety = {}", value));
+        source.add("scenarios/fixture/houses.pd", std::move(people));
+        const auto invalid = content::load_scenario(source, "fixture");
+        REQUIRE_FALSE(invalid.has_value());
+        CHECK(std::ranges::any_of(invalid.error(), [](const data::LoadError& error) {
+            return error.file == "scenarios/fixture/houses.pd" && error.diagnostic.pos.line > 0;
+        }));
+    }
 }
 
 TEST_CASE("scenario people: aggregate parent age, parent sex, name and date errors with source positions") {
