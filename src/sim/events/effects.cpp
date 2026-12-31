@@ -7,6 +7,7 @@
 #include "pat/sim/events/court.hpp"
 #include "pat/sim/events/crisis.hpp"
 #include "pat/sim/events/realm_effects.hpp"
+#include "pat/sim/events/religion_effects.hpp"
 
 #include <optional>
 
@@ -69,6 +70,10 @@ EffectStatus effect_commands(const EffectEnv& env,
     if (code == kEffRecordKeyDecision) {
         // The dispatcher handles this marker when it resolves a player's queued choice.
         return key_decision_weight(args) != 0 ? EffectStatus::Issued : EffectStatus::BadArgument;
+    }
+    // Known religion effects retain their scope verdict even without a world.
+    if (const auto status = religion_effect_commands(env, code, target, args, out)) {
+        return *status;
     }
     if (env.triggers.world == nullptr) {
         return EffectStatus::Unknown;

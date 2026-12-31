@@ -373,6 +373,9 @@ add_executable(patriarch_tests
     event_army_effects_test.cpp
     event_army_script_test.cpp
     event_army_triggers_test.cpp
+    event_religion_effects_test.cpp
+    event_religion_triggers_test.cpp
+    event_religion_dispatch_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp
@@ -430,7 +433,7 @@ add_executable(patriarch_tests
 
 if(PATRIARCH_BUILD_TOOLS)
     # contentlint's library part (E4-T08) is tested through its API with in-memory corpora.
-    target_sources(patriarch_tests PRIVATE contentlint_test.cpp)
+    target_sources(patriarch_tests PRIVATE contentlint_test.cpp event_religion_script_test.cpp)
     target_link_libraries(patriarch_tests PRIVATE patriarch::contentlint)
 endif()
 
@@ -523,6 +526,7 @@ if(PATRIARCH_BUILD_ENGINE)
         economy_snapshot_test.cpp
         event_log_view_test.cpp
         event_option_view_test.cpp
+        event_religion_option_view_test.cpp
         event_view_test.cpp
         journal_window_test.cpp
         ../apps/spike/journal_session.cpp

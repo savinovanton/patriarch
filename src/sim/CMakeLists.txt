@@ -285,6 +285,8 @@ set(sim_sources
     events/army_effects.cpp
     events/army_front_effects.cpp
     events/army_triggers.cpp
+    events/religion_effects.cpp
+    events/religion_triggers.cpp
     events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
@@ -428,6 +430,8 @@ add_library(patriarch_sim_model STATIC
     events/catalog_ai.cpp
     events/catalog_army_effects.cpp
     events/catalog_army_triggers.cpp
+    events/catalog_religion_effects.cpp
+    events/catalog_religion_triggers.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
     events/catalog_crisis.cpp
@@ -452,6 +456,8 @@ add_library(patriarch_sim_model STATIC
     religion/faith_policy.cpp
     religion/rules.cpp
     religion/shares.cpp
+    religion/event_changes.cpp
+    religion/event_changes.hpp
     roster_commands.cpp
     succession.cpp
     succession_commands.cpp

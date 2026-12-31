@@ -11,6 +11,7 @@
 #include "pat/sim/events/state.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/events/vm.hpp"
+#include "pat/sim/religion/tables.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/work_budget.hpp"
 
@@ -135,6 +136,12 @@ inline constexpr std::uint16_t kRebelsDefeated = 138;
 inline constexpr std::uint16_t kAiGoalChanged = 146;
 inline constexpr std::uint16_t kAiTierChanged = 147;
 inline constexpr std::uint16_t kAiArchetypeChanged = 148;
+inline constexpr std::uint16_t kFaithChanged = 150;
+inline constexpr std::uint16_t kFaithShareThreshold = 151;
+inline constexpr std::uint16_t kChurchStateChanged = 152;
+inline constexpr std::uint16_t kChurchFavorThreshold = 153;
+inline constexpr std::uint16_t kChurchAgendaChanged = 154;
+inline constexpr std::uint16_t kChurchCouncil = 155;
 inline constexpr std::uint16_t kGoalResolved = 160;
 inline constexpr std::uint16_t kGoalChanged = 161;
 inline constexpr std::uint16_t kGameEnd = 162;
@@ -420,7 +427,8 @@ public:
              std::span<const SiegeEndChange> siege_ends = {},
              std::span<const RebelEndChange> rebel_ends = {},
              std::span<const FrontStateChange> front_state_changes = {},
-             std::span<const ArmyChange> army_changes = {});
+             std::span<const ArmyChange> army_changes = {},
+             std::span<const religion::LogEntry> religion_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -437,11 +445,12 @@ public:
                              std::span<const SiegeEndChange> siege_ends = {},
                              std::span<const RebelEndChange> rebel_ends = {},
                              std::span<const FrontStateChange> front_state_changes = {},
-                             std::span<const ArmyChange> army_changes = {});  // stage 1
-    void collect_candidates(World& world);                                    // stage 2 (rolls)
-    void gate(World& world);                                                  // stage 3
-    void fire(World& world);                                                  // stages 4 and 5
-    void finish(World& world);                                                // cursors, owners
+                             std::span<const ArmyChange> army_changes = {},
+                             std::span<const religion::LogEntry> religion_changes = {});  // stage 1
+    void collect_candidates(World& world);                                                // stage 2 (rolls)
+    void gate(World& world);                                                              // stage 3
+    void fire(World& world);                                                              // stages 4 and 5
+    void finish(World& world);                                                            // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

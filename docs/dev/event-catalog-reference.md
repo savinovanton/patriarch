@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (45)
+## Предикаты (триггеры) (49)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -55,8 +55,12 @@
 | 1354 | `is_ai_agent` | dynasty | — | `tooltip.trigger.is_ai_agent`, `tooltip.trigger.is_ai_agent.not`, `tooltip.trigger.is_ai_agent.fail` | `is_ai_agent = yes` | — |
 | 1357 | `ai_committed_to` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.ai_committed_to`, `tooltip.trigger.ai_committed_to.not`, `tooltip.trigger.ai_committed_to.fail` | `ai_committed_to = secure_line` | — |
 | 1358 | `ai_may_propose_to_player` | realm | — | `tooltip.trigger.ai_may_propose_to_player`, `tooltip.trigger.ai_may_propose_to_player.not`, `tooltip.trigger.ai_may_propose_to_player.fail` | `ai_may_propose_to_player = yes` | — |
+| 1401 | `has_faith` | character, dynasty | `faith`: orthodox \| old_believers | `tooltip.trigger.has_faith`, `tooltip.trigger.has_faith.not`, `tooltip.trigger.has_faith.fail` | `has_faith = orthodox` | — |
+| 1403 | `in_faith_transition` | dynasty | — | `tooltip.trigger.in_faith_transition`, `tooltip.trigger.in_faith_transition.not`, `tooltip.trigger.in_faith_transition.fail` | `in_faith_transition = yes` | — |
+| 1406 | `dominant_faith` | province | `faith`: orthodox \| old_believers | `tooltip.trigger.dominant_faith`, `tooltip.trigger.dominant_faith.not`, `tooltip.trigger.dominant_faith.fail` | `dominant_faith = orthodox` | — |
+| 1419 | `is_old_believer` | character, dynasty | — | `tooltip.trigger.is_old_believer`, `tooltip.trigger.is_old_believer.not`, `tooltip.trigger.is_old_believer.fail` | `is_old_believer = yes` | — |
 
-## Значения (74)
+## Значения (90)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -134,8 +138,24 @@
 | 1353 | `ai_tier` | dynasty | — | `tooltip.trigger.ai_tier`, `tooltip.trigger.ai_tier.fail` | `ai_tier = 1` | — |
 | 1355 | `ai_attention` | dynasty | — | `tooltip.trigger.ai_attention`, `tooltip.trigger.ai_attention.fail` | `ai_attention >= 3` | — |
 | 1356 | `ai_difficulty` | realm | — | `tooltip.trigger.ai_difficulty`, `tooltip.trigger.ai_difficulty.fail` | `ai_difficulty = 2` | — |
+| 1400 | `faith_stance` | dynasty | — | `tooltip.trigger.faith_stance`, `tooltip.trigger.faith_stance.fail` | `faith_stance = 1` | — |
+| 1402 | `church_favor` | dynasty | — | `tooltip.trigger.church_favor`, `tooltip.trigger.church_favor.fail` | `church_favor >= 50` | — |
+| 1404 | `faith_cooldown_months` | dynasty | — | `tooltip.trigger.faith_cooldown_months`, `tooltip.trigger.faith_cooldown_months.fail` | `faith_cooldown_months <= 12` | — |
+| 1405 | `faith_share` | province | `faith`: orthodox \| old_believers | `tooltip.trigger.faith_share`, `tooltip.trigger.faith_share.fail` | `faith_share = { faith = old_believers value >= 500 }` | — |
+| 1407 | `persecuted_share` | province | — | `tooltip.trigger.persecuted_share`, `tooltip.trigger.persecuted_share.fail` | `persecuted_share >= 100` | — |
+| 1408 | `religious_conflict` | province | `group`: nobility \| clergy \| townsfolk \| peasants \| cossacks \| natives | `tooltip.trigger.religious_conflict`, `tooltip.trigger.religious_conflict.fail` | `religious_conflict = { group = peasants value >= 10 }` | — |
+| 1409 | `church_authority` | realm | — | `tooltip.trigger.church_authority`, `tooltip.trigger.church_authority.fail` | `church_authority >= 50` | — |
+| 1410 | `church_unity` | realm | — | `tooltip.trigger.church_unity`, `tooltip.trigger.church_unity.fail` | `church_unity >= 50` | — |
+| 1411 | `church_dependence` | realm | — | `tooltip.trigger.church_dependence`, `tooltip.trigger.church_dependence.fail` | `church_dependence <= 50` | — |
+| 1412 | `church_policy` | realm | — | `tooltip.trigger.church_policy`, `tooltip.trigger.church_policy.fail` | `church_policy = 1` | — |
+| 1413 | `church_agenda` | realm | — | `tooltip.trigger.church_agenda`, `tooltip.trigger.church_agenda.fail` | `church_agenda = 1` | — |
+| 1414 | `church_head_form` | realm | — | `tooltip.trigger.church_head_form`, `tooltip.trigger.church_head_form.fail` | `church_head_form = 1` | — |
+| 1415 | `church_council_stage` | realm | — | `tooltip.trigger.church_council_stage`, `tooltip.trigger.church_council_stage.fail` | `church_council_stage = 0` | — |
+| 1416 | `church_blessing` | character | — | `tooltip.trigger.church_blessing`, `tooltip.trigger.church_blessing.fail` | `church_blessing >= 20` | — |
+| 1417 | `church_conflict` | realm | — | `tooltip.trigger.church_conflict`, `tooltip.trigger.church_conflict.fail` | `church_conflict >= 10` | — |
+| 1418 | `emperor_church_consent` | realm | `form`: locum \| patriarch \| synod | `tooltip.trigger.emperor_church_consent`, `tooltip.trigger.emperor_church_consent.fail` | `emperor_church_consent = { form = patriarch value >= 500 }` | — |
 
-## Эффекты (61)
+## Эффекты (69)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -199,6 +219,14 @@
 | 2440 | `set_ai_tier` | dynasty | `tier`: число; `days`: число | `tooltip.effect.set_ai_tier` | `set_ai_tier = { tier = 1 days = 90 }` | — |
 | 2441 | `add_ai_goal_bias` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order; `value`: число; `days`: число | `tooltip.effect.add_ai_goal_bias` | `add_ai_goal_bias = { goal = gain_office value = 200 days = 180 }` | — |
 | 2442 | `set_ai_archetype` | dynasty | `archetype`: ambitious \| loyalist \| steward \| schemer \| acquisitive \| pious \| warrior \| reformer | `tooltip.effect.set_ai_archetype` | `set_ai_archetype = ambitious` | — |
+| 2490 | `set_faith_stance` | dynasty | `stance`: support \| schism | `tooltip.effect.set_faith_stance` | `set_faith_stance = schism` | — |
+| 2491 | `add_church_favor` | dynasty | `delta`: число | `tooltip.effect.add_church_favor` | `add_church_favor = 5` | — |
+| 2492 | `adjust_church_state` | realm | `field`: authority \| unity \| dependence \| veto_heat; `delta`: число | `tooltip.effect.adjust_church_state` | `adjust_church_state = { field = authority delta = 3 }` | — |
+| 2493 | `set_church_policy` | realm | `level`: tolerance \| normal \| persecution; `lock_months`: число | `tooltip.effect.set_church_policy` | `set_church_policy = { level = tolerance lock_months = 24 }` | — |
+| 2494 | `add_faith_share` | province | `faith`: orthodox \| old_believers; `delta_pm`: число | `tooltip.effect.add_faith_share` | `add_faith_share = { faith = old_believers delta_pm = 50 }` | — |
+| 2495 | `set_church_head` | realm | `form`: locum \| patriarch \| synod | `tooltip.effect.set_church_head` | `set_church_head = patriarch` | — |
+| 2496 | `open_church_council` | realm | `form`: locum \| patriarch \| synod | `tooltip.effect.open_church_council` | `open_church_council = patriarch` | — |
+| 2497 | `add_council_support` | realm | `delta`: число | `tooltip.effect.add_council_support` | `add_council_support = 5` | — |
 | 2520 | `record_key_decision` | любая | `weight`: число | `tooltip.effect.record_key_decision` | `record_key_decision = { weight = 5 }` | — |
 
 ## Операции состояния (13)

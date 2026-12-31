@@ -13,10 +13,6 @@
 #include <limits>
 
 namespace pat::sim::religion {
-namespace {
-
-using Verdict = core::Result<void, CommandError>;
-
 const StanceCost* stance_cost(const ReligionRules& rules, FaithStance target) {
     switch (target) {
         case FaithStance::Schism:
@@ -27,6 +23,9 @@ const StanceCost* stance_cost(const ReligionRules& rules, FaithStance target) {
             return nullptr;
     }
 }
+
+namespace {
+using Verdict = core::Result<void, CommandError>;
 
 Verdict invalid_stance(FaithStance target) {
     return deny(target == FaithStance::Convert || target == FaithStance::Found ? Denial::StanceReserved

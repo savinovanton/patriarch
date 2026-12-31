@@ -69,7 +69,15 @@ struct Scene {
     }
 
     void reject(const Command& command, rel::Denial code, Date retry_on = kNoDate) const {
-        const auto result = validate(world, command, content());
+        auto source = CommandSource::External;
+        if (std::holds_alternative<cmd::AdjustChurchFavor>(command.payload)) {
+            const auto external = validate(world, command, content(), source);
+            REQUIRE_FALSE(external);
+            CHECK(external.error().reason == Rejection::NotAuthorized);
+            CHECK(external.error().code == static_cast<std::uint16_t>(rel::Denial::InternalOnly));
+            source = CommandSource::Internal;
+        }
+        const auto result = validate(world, command, content(), source);
         REQUIRE_FALSE(result.has_value());
         CHECK(result.error().code == static_cast<std::uint16_t>(code));
         CHECK(result.error().retry_on == retry_on);

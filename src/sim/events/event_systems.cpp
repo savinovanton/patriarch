@@ -29,7 +29,10 @@ public:
                          context.siege_ends,
                          context.rebel_ends,
                          context.front_state_changes,
-                         context.army_changes);
+                         context.army_changes,
+                         context.religion_changes
+                             ? std::span<const religion::LogEntry>(*context.religion_changes)
+                             : std::span<const religion::LogEntry>{});
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }

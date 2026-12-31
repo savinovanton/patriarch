@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace pat::sim {
 class World;
@@ -16,6 +17,10 @@ class Breakdown;
 }
 
 namespace religion {
+
+/// Exact ID, including values that do not fit in the compact map-band nibble.
+/// Returns kEmptyFaith when no community crosses the dominance line.
+[[nodiscard]] std::uint8_t dominant_faith(const ProvinceFaithRow& row, const ReligionRules& rules);
 
 struct ShareStepInput {
     std::uint8_t owner_faith = kEmptyFaith;
@@ -45,7 +50,8 @@ struct ShareStepInput {
 void tick_faith_shares(World& world,
                        const ReligionRules& rules,
                        const army::ProvinceGraph* graph = nullptr,
-                       std::span<const ProvinceId> graph_provinces = {});
+                       std::span<const ProvinceId> graph_provinces = {},
+                       std::vector<LogEntry>* events = nullptr);
 
 [[nodiscard]] bool can_adjust_faith_share(const World& world,
                                           const ReligionRules& rules,

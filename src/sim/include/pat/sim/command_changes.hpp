@@ -4,6 +4,7 @@
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/feud.hpp"
 #include "pat/sim/game/tables.hpp"
+#include "pat/sim/religion/tables.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -156,6 +157,7 @@ struct CommandChanges {
     std::vector<RebelEndChange> rebel_ends = {};
     std::vector<FrontStateChange> front_state_changes = {};
     std::vector<ArmyChange> army_changes = {};
+    std::vector<religion::LogEntry> religion_changes = {};
 };
 
 }  // namespace pat::sim

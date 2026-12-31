@@ -6,6 +6,7 @@
 #include "pat/sim/events/army_triggers.hpp"
 #include "pat/sim/events/court.hpp"
 #include "pat/sim/events/crisis.hpp"
+#include "pat/sim/events/religion_triggers.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
 
@@ -167,6 +168,8 @@ Word WorldVmHost::load(Scope scope, std::uint16_t code, std::span<const Word> ar
         return result->value;
     if (const auto result = eval_army(env_, scope, code, args))
         return result->value;
+    if (const auto result = eval_religion(env_, scope, code, args))
+        return result->value;
     if (const auto result = eval_ai(env_, scope, code, args))
         return result->value;
     if (code == kValFavor) {
@@ -190,6 +193,8 @@ bool WorldVmHost::predicate(Scope scope, std::uint16_t code, std::span<const Wor
     if (const auto result = eval_crisis(env_, scope, code, args))
         return result->value != 0;
     if (const auto result = eval_army(env_, scope, code, args))
+        return result->value != 0;
+    if (const auto result = eval_religion(env_, scope, code, args))
         return result->value != 0;
     if (const auto result = eval_ai(env_, scope, code, args))
         return result->value != 0;

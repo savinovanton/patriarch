@@ -450,7 +450,8 @@ const TickReport& Simulation::tick() {
                         command_changes.guard_changes,
                         command_changes.rebel_ends,
                         command_changes.front_state_changes,
-                        command_changes.army_changes};
+                        command_changes.army_changes,
+                        event_dispatcher_ ? &command_changes.religion_changes : nullptr};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

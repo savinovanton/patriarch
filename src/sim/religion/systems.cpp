@@ -64,7 +64,7 @@ public:
                 mixed_marriage_favor(world, context, *rules_);
                 break;
             case Pass::Favor:
-                religion::tick_favor(world, *rules_);
+                religion::tick_favor(world, *rules_, context.religion_changes);
                 break;
             case Pass::AiStance:
                 religion::ai_stance(world, context, *rules_);
@@ -88,9 +88,9 @@ public:
 
     std::string_view name() const override { return "religion.shares"; }
     Cadence cadence() const override { return Cadence::Daily; }
-    void run(World& world, TickContext&) override {
+    void run(World& world, TickContext& context) override {
         if (world.religion_enabled() && world.religion_rules_hash() == hash_)
-            religion::tick_faith_shares(world, *rules_, graph_.get(), provinces_);
+            religion::tick_faith_shares(world, *rules_, graph_.get(), provinces_, context.religion_changes);
     }
 
 private:

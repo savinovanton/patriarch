@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <limits>
 
+#include "event_changes.hpp"
+
 namespace pat::sim::religion {
 namespace {
 
@@ -77,9 +79,8 @@ Drift favor_drift(const World& world, const DynastyFaithRow& row, const Religion
 void change_favor(World& world, DynastyFaithRow& row, std::int64_t delta_x100, const ReligionRules& rules) {
     const auto before = row.favor_x100;
     row.favor_x100 += static_cast<std::int32_t>(clamped_delta(row, delta_x100, rules));
-    const auto high = rules.favor_band_high * kPoint;
-    const auto low = rules.favor_band_low * kPoint;
-    if ((before <= high && row.favor_x100 > high) || (before >= low && row.favor_x100 < low)) {
+    const auto after_band = metric_band(row.favor_x100, rules);
+    if (after_band != kMiddleBand && after_band != metric_band(before, rules)) {
         (void)world.append_religion_log(
             {0, kNoDate, LogKind::FavorBand, row.dynasty.value(), row.favor_x100, before});
     }
@@ -231,7 +232,7 @@ void apply_command(World& world, const cmd::AdjustChurchFavor& command, const Co
     PAT_VERIFY(world.set_dynasty_faith(row));
 }
 
-void tick_favor(World& world, const ReligionRules& rules) {
+void tick_favor(World& world, const ReligionRules& rules, std::vector<LogEntry>* events) {
     const auto today = world.today();
     const auto day = today.day();
     if (!world.religion_enabled() || day > economy::kStaggerDays)
@@ -255,7 +256,10 @@ void tick_favor(World& world, const ReligionRules& rules) {
             continue;
         auto row = world.dynasty_faith(house);
         const auto before = row.favor_x100;
+        const auto cursor = world.religion().meta.log_seq;
         change_favor(world, row, favor_drift(world, row, rules).total(), rules);
+        if (events && cursor != world.religion().meta.log_seq)
+            append_event_rows(*events, world, cursor);
         if (row.favor_x100 != before)
             PAT_VERIFY(world.set_dynasty_faith(row));
     }
