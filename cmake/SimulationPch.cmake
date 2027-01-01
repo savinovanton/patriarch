@@ -122,9 +122,10 @@ function(patriarch_simulation_precompile_model)
                                   "${simulation_header}" <benchmark/benchmark.h>)
     endif()
 
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND (linux_pch OR clang_cl_pch))
-        # MSVC-compatible builds split runtime objects out of the main archive.
-        # Neither variant needs content loaders in the simulation's PCH.
+    if(linux_pch OR clang_cl_pch)
+        # Keep the wider headers local to static libraries and executables on
+        # Linux. The split GCC object modules above must stay free of .gch files.
+        # Only clang-cl precompiles the runtime headers on the object module.
         if(clang_cl_pch)
             target_precompile_headers(patriarch_sim_runtime PRIVATE ${runtime_headers})
         else()

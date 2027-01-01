@@ -166,7 +166,7 @@ class BenchmarkBuildTests(unittest.TestCase):
                 logic_shard = label.partition("-logic-")[2].partition("-")[0]
                 sanitize_address = label.endswith("-asan")
                 logic_pch = compiler_id == "MSVC" and bool(logic_shard) and not sanitize_address
-                linux_clang = label.startswith("linux-clang")
+                linux_pch = label.startswith(("linux-clang", "linux-gcc-tracy"))
                 separate_logic = "-ui-" in label
                 ui_flag = separate_logic and not label.endswith("-debug")
                 clang_cl = label in ("clang-cl", "clang-cl-debug", "clang-cl-bench")
@@ -323,7 +323,7 @@ endif()
                     expected = ["<vector>", world]
                     if target != "patriarch_sim_model":
                         expected.append(command)
-                        if linux_clang:
+                        if linux_pch:
                             expected.extend(logic_headers)
                     self.assertEqual(properties[label][target].split(";"), expected)
                 reused = {k.removeprefix("reuse-"): v for k, v in properties[label].items()
@@ -347,7 +347,7 @@ endif()
                 self.assertFalse(any(k.startswith("interface-") for k in properties[label]))
                 for target in ("simcli", "patriarch_stress"):
                     self.assertEqual(properties[label][target].split(";"),
-                                     [world, command] if linux_clang or clang_cl
+                                     [world, command] if linux_pch or clang_cl
                                      else ["headers-NOTFOUND"])
                 self.assertEqual(properties[label]["core"], "<string>")
                 for target in ("patriarch_tests", "patriarch_ui_tests"):
@@ -357,7 +357,7 @@ endif()
                         expected = ["<doctest/doctest.h>", world, command]
                         if logic_pch and target == "patriarch_tests":
                             expected.extend(logic_headers)
-                        if (linux_clang or clang_cl) and target == "patriarch_tests":
+                        if (linux_pch or clang_cl) and target == "patriarch_tests":
                             expected.extend([*logic_headers, (include / "replay.hpp").as_posix(),
                                              content_loader.as_posix()])
                         if ui_pch and target == "patriarch_ui_tests":
@@ -365,8 +365,8 @@ endif()
                         self.assertEqual(properties[label][target].split(";"), expected)
                 fixtures_pch = ["headers-NOTFOUND"]
                 content_pch = ["headers-NOTFOUND"]
-                if linux_clang or clang_cl:
-                    fixtures_pch = ["<doctest/doctest.h>", world] if linux_clang else [world]
+                if linux_pch or clang_cl:
+                    fixtures_pch = ["<doctest/doctest.h>", world] if linux_pch else [world]
                     content_pch = [content_loader.as_posix()]
                 elif logic_pch or ui_pch:
                     content_pch = [*standard_headers, content_loader.as_posix()]
@@ -374,7 +374,7 @@ endif()
                         fixtures_pch = [world]
                 self.assertEqual(properties[label]["patriarch_save_fixtures"].split(";"), fixtures_pch)
                 self.assertEqual(properties[label]["patriarch_data"],
-                                 schema.as_posix() if linux_clang or clang_cl else "headers-NOTFOUND")
+                                 schema.as_posix() if linux_pch or clang_cl else "headers-NOTFOUND")
                 for target in ("patriarch_content_rules", "patriarch_content"):
                     self.assertEqual(properties[label][target].split(";"), content_pch)
                 for target in ("patriarch_game", "patriarch_game_domains", "patriarch_spike"):
@@ -401,7 +401,7 @@ endif()
                     expected = ["<array>"]
                     if require_bench or ui_pch:
                         expected.extend([world, command, logic_headers[0], "<benchmark/benchmark.h>"])
-                    elif label == "linux-clang-bench":
+                    elif linux_pch:
                         expected.extend([world, command, "<benchmark/benchmark.h>"])
                     self.assertEqual(properties[label]["bench"].split(";"), expected)
                 else:
