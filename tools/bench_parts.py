@@ -131,9 +131,25 @@ def input_path(build, value):
     return path if path.is_absolute() else build / path
 
 
-def partition_objects(objects, producers):
+def source_count(build, edge):
+    """Count original translation units, rather than generated unity objects."""
+    sources = [path for path in edge["inputs"]
+               if Path(path).suffix.lower() in (".c", ".cc", ".cpp", ".cxx")]
+    if len(sources) != 1:
+        return 1
+    source = input_path(build, sources[0])
+    if source.parent.name != "Unity" or not source.name.startswith("unity_"):
+        return 1
+    count = len(re.findall(r'^#include "[^"\r\n]+"', source.read_text(encoding="utf-8-sig"), re.MULTILINE))
+    if not count:
+        raise ValueError("A benchmark unity source must include its original sources")
+    return count
+
+
+def partition_objects(objects, producers, source_counts=None):
     """Keep /Yc and all its /Yu users on one runner, even across CMake targets."""
     groups = {}
+    pch_owners = set()
     for name in sorted(objects):
         headers = [path for path in producers[name]["inputs"] if path.lower().endswith(".pch")]
         owner = name
@@ -147,14 +163,25 @@ def partition_objects(objects, producers):
             if len(anchors) != 1 or not producers[anchors[0]]["rule"].startswith("CXX_COMPILER__"):
                 raise ValueError("Expected one linked compiler object for the benchmark PCH")
             owner = anchors[0]
+            pch_owners.add(owner)
             if any(path.lower().endswith(".pch") for path in producers[owner]["inputs"]):
                 raise ValueError("A benchmark PCH creator cannot consume another PCH")
         groups.setdefault(owner, []).append(name)
 
-    # Largest first. Stable ordering makes both machines derive the same plan.
+    source_counts = source_counts or {name: 1 for name in objects}
+    weight = lambda items: sum(source_counts[name] for name in items)
+    ordered = sorted(groups.values(), key=lambda items: (-weight(items), items[0]))
+    # Seed opposite runners with the two largest heavy PCH groups before
+    # placing model, main-library and benchmark work around them.
+    heavy = [group for group in ordered if any(name in pch_owners and re.search(
+        r"(?:^|/)CMakeFiles/patriarch_sim_(?:runtime|events|ai|decisions|army)\.dir/", name)
+        for name in group)]
     shards = [[] for _ in PARTS]
-    for group in sorted(groups.values(), key=lambda items: (-len(items), items[0])):
-        min(shards, key=len).extend(group)
+    for shard, group in zip(shards, heavy[:2]):
+        shard.extend(group)
+    for group in ordered:
+        if group not in heavy[:2]:
+            min(shards, key=weight).extend(group)
     if not all(shards):
         raise ValueError("The benchmark requires independent compilation groups")
     return [sorted(shard) for shard in shards]
@@ -244,8 +271,10 @@ def make_plan(build, ninja, roots):
     recipe = {name: file_sha256(roots["gate"] / name) for name in (
         "tools/bench_gate.py", "tools/bench_parts.py", "CMakePresets.json",
         "cmake/SimulationPch.cmake", "cmake/BenchmarkGroups.cmake")}
+    source_counts = {name: source_count(build, producers[name]) for name in sorted(objects)}
     public = {
-        "objects": sorted(objects), "partitions": partition_objects(objects, producers),
+        "objects": sorted(objects), "partitions": partition_objects(objects, producers, source_counts),
+        "source_counts": source_counts,
         "graph_sha256": hashlib.sha256(normalized(graph_text + "\n" + rules_text, roots).encode()).hexdigest(),
         "commands_sha256": hashlib.sha256(normalized(json.dumps(compile_commands, sort_keys=True), roots).encode()).hexdigest(),
         "libraries": libraries, "tools": tools, "recipe": recipe,

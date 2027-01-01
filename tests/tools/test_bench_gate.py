@@ -316,7 +316,9 @@ endif()
                                          (build_dir / "pch.txt").read_text(encoding="utf-8").splitlines())
                 world = (include / "world.hpp").as_posix()
                 command = (include / "command.hpp").as_posix()
-                logic_headers = [(include / name).as_posix() for name in ("simulation.hpp", "save.hpp")]
+                logic_headers = [(include / "simulation.hpp").as_posix()]
+                if not clang_cl:
+                    logic_headers.append((include / "save.hpp").as_posix())
                 for target in ("patriarch_sim", "patriarch_sim_model"):
                     expected = ["<vector>", world]
                     if target != "patriarch_sim_model":
@@ -326,9 +328,9 @@ endif()
                     self.assertEqual(properties[label][target].split(";"), expected)
                 reused = {k.removeprefix("reuse-"): v for k, v in properties[label].items()
                           if k.startswith("reuse-")}
-                compatible = ["patriarch_sim_decisions"]
+                compatible = []
                 if label != "baseline":
-                    compatible.extend(["patriarch_sim_ai", "patriarch_sim_army"])
+                    compatible.extend(["patriarch_sim_decisions", "patriarch_sim_army"])
                 self.assertEqual(reused, {t: "patriarch_sim_runtime" for t in compatible}
                                  if require_bench else {})
                 modules = ["patriarch_sim_runtime", "patriarch_sim_decisions", "patriarch_sim_events"]

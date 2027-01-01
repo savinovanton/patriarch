@@ -65,7 +65,12 @@ function(patriarch_simulation_precompile_model)
     endif()
     set(ui_pch ${clang_cl_pch})
     set(simulation_header "${sim_dir}/include/pat/sim/simulation.hpp")
-    set(runtime_headers "${simulation_header}" "${sim_dir}/include/pat/sim/save.hpp")
+    set(runtime_headers "${simulation_header}")
+    # save.hpp includes <future>. With clang-cl 19, precompiling it can corrupt the
+    # heap when a refused order leaves a promise unfulfilled. Include it normally.
+    if(NOT clang_cl_pch)
+        list(APPEND runtime_headers "${sim_dir}/include/pat/sim/save.hpp")
+    endif()
     set(data_dir "${CMAKE_SOURCE_DIR}/src/data/include/pat/data")
     set(content_loader "${data_dir}/content_loader.hpp")
     set(test_headers ${runtime_headers} "${sim_dir}/include/pat/sim/replay.hpp" "${content_loader}")
