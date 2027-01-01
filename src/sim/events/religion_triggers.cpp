@@ -58,9 +58,13 @@ eval_religion(const TriggerEnv& env, Scope scope, std::uint16_t code, std::span<
     const bool form_arg = code == kValEmperorChurchConsent;
     if (args.size() != (faith_arg || group_arg || form_arg ? 1U : 0U))
         return kAbsent;
-    const auto faith = faith_arg ? event_faith_id(world, args.front()) : std::optional<std::uint8_t>{};
-    if (faith_arg && !faith)
-        return kAbsent;
+    std::uint8_t faith = 0;
+    if (faith_arg) {
+        const auto resolved = event_faith_id(world, args.front());
+        if (!resolved)
+            return kAbsent;
+        faith = *resolved;
+    }
     if (scope.kind == ScopeKind::Dynasty || scope.kind == ScopeKind::Character) {
         if (scope.kind == ScopeKind::Character && !world.exists(CharacterId{scope.id}))
             return kAbsent;
@@ -69,7 +73,7 @@ eval_religion(const TriggerEnv& env, Scope scope, std::uint16_t code, std::span<
             return kAbsent;
         const auto row = world.dynasty_faith(house);
         if (code == kTrigHasFaith)
-            return test(row.faith == *faith);
+            return test(row.faith == faith);
         if (code == kTrigIsOldBeliever) {
             const auto old = event_faith_id(world, word_from_int(1));
             return old ? test(row.faith == *old) : kAbsent;
@@ -97,13 +101,13 @@ eval_religion(const TriggerEnv& env, Scope scope, std::uint16_t code, std::span<
             return kAbsent;
         const auto row = world.province_faith(province);
         if (code == kValFaithShare) {
-            const auto found = std::ranges::find(row.faith, *faith);
+            const auto found = std::ranges::find(row.faith, faith);
             return number(found == row.faith.end()
                               ? 0
                               : row.share_pm[static_cast<std::size_t>(found - row.faith.begin())]);
         }
         if (code == kTrigDominantFaith)
-            return env.religion ? test(religion::dominant_faith(row, *env.religion) == *faith) : kAbsent;
+            return env.religion ? test(religion::dominant_faith(row, *env.religion) == faith) : kAbsent;
         if (code == kValPersecutedShare)
             return number(religion::persecuted_share_pm(row, world.religion_context().status));
         const auto group =

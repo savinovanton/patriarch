@@ -112,13 +112,21 @@ class ChecksTest(unittest.TestCase):
 
     def test_all_expected_jobs_from_one_run(self):
         rows = self.full_checks()
-        self.assertEqual(len(rows), 22)
+        self.assertEqual(len(rows), 23)
         self.assertEqual(self.pr_status(rows), 0)
         self.assertEqual(self.pr_status(rows, draft=True), 2)
         self.assertEqual(self.pr_status(rows[:-1] + [self.check_row(rows[-1]["name"], 8)]), 2)
 
+    def test_newest_ci_run_must_be_complete(self):
+        old_rows = self.full_checks()
+        self.assertEqual(self.pr_status(old_rows + [self.check_row("clang-format", 8)]), 2)
+        self.assertEqual(self.pr_status(old_rows + [
+            self.check_row(name, 8) for name in sorted(agent_status.CI_JOBS)
+        ]), 0)
+
     def test_optimized_msvc_jobs_are_required_from_one_run(self):
         for name in ("MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
+                     "MSVC relwithdebinfo (logic libraries)",
                      "MSVC relwithdebinfo (logic 1/3)", "MSVC relwithdebinfo (logic 2/3)",
                      "MSVC relwithdebinfo (logic 3/3)"):
             with self.subTest(name=name):

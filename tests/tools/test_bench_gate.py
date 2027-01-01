@@ -153,6 +153,9 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("clang-cl-ui-optimized", "Clang", False, False),
                     ("clang-cl-logic-1", "Clang", False, False),
                     ("clang-cl", "Clang", False, False),
+                    ("clang-cl-debug", "Clang", False, False),
+                    ("clang-cl-bench", "Clang", True, False),
+                    ("clang-cl-asan", "Clang", False, False),
                     ("linux-clang", "Clang", False, False),
                     ("linux-clang-bench", "Clang", True, False),
                     ("linux-gcc-tracy", "GNU", False, False),
@@ -166,7 +169,8 @@ class BenchmarkBuildTests(unittest.TestCase):
                 linux_clang = label.startswith("linux-clang")
                 separate_logic = "-ui-" in label
                 ui_flag = separate_logic and not label.endswith("-debug")
-                ui_pch = compiler_id == "MSVC" and ui_flag and separate_logic and not sanitize_address
+                clang_cl = label in ("clang-cl", "clang-cl-debug", "clang-cl-bench")
+                ui_pch = clang_cl or (compiler_id == "MSVC" and ui_flag and separate_logic and not sanitize_address)
                 source = work / (label + "-source")
                 build_dir = work / (label + "-build")
                 sim = source / "src" / "sim"
@@ -287,7 +291,7 @@ endif()
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
                      "-DCMAKE_BUILD_TYPE=" + ("Debug" if sanitize_address or label.endswith("-debug") else
-                                             "RelWithDebInfo" if logic_shard or separate_logic else "Release"),
+                                             "RelWithDebInfo" if logic_shard or separate_logic or clang_cl else "Release"),
                      "-DFIXTURE_COMPILER_ID=" + compiler_id,
                      "-DPATRIARCH_CI_LOGIC_SHARD=" + logic_shard,
                      "-DPATRIARCH_CI_SEPARATE_LOGIC=" + ("ON" if separate_logic else "OFF"),
@@ -341,7 +345,7 @@ endif()
                 self.assertFalse(any(k.startswith("interface-") for k in properties[label]))
                 for target in ("simcli", "patriarch_stress"):
                     self.assertEqual(properties[label][target].split(";"),
-                                     [world, command] if label.startswith("linux-clang")
+                                     [world, command] if linux_clang or clang_cl
                                      else ["headers-NOTFOUND"])
                 self.assertEqual(properties[label]["core"], "<string>")
                 for target in ("patriarch_tests", "patriarch_ui_tests"):
@@ -351,7 +355,7 @@ endif()
                         expected = ["<doctest/doctest.h>", world, command]
                         if logic_pch and target == "patriarch_tests":
                             expected.extend(logic_headers)
-                        if linux_clang and target == "patriarch_tests":
+                        if (linux_clang or clang_cl) and target == "patriarch_tests":
                             expected.extend([*logic_headers, (include / "replay.hpp").as_posix(),
                                              content_loader.as_posix()])
                         if ui_pch and target == "patriarch_ui_tests":
@@ -359,8 +363,8 @@ endif()
                         self.assertEqual(properties[label][target].split(";"), expected)
                 fixtures_pch = ["headers-NOTFOUND"]
                 content_pch = ["headers-NOTFOUND"]
-                if linux_clang:
-                    fixtures_pch = ["<doctest/doctest.h>", world]
+                if linux_clang or clang_cl:
+                    fixtures_pch = ["<doctest/doctest.h>", world] if linux_clang else [world]
                     content_pch = [content_loader.as_posix()]
                 elif logic_pch or ui_pch:
                     content_pch = [*standard_headers, content_loader.as_posix()]
@@ -368,7 +372,7 @@ endif()
                         fixtures_pch = [world]
                 self.assertEqual(properties[label]["patriarch_save_fixtures"].split(";"), fixtures_pch)
                 self.assertEqual(properties[label]["patriarch_data"],
-                                 schema.as_posix() if linux_clang else "headers-NOTFOUND")
+                                 schema.as_posix() if linux_clang or clang_cl else "headers-NOTFOUND")
                 for target in ("patriarch_content_rules", "patriarch_content"):
                     self.assertEqual(properties[label][target].split(";"), content_pch)
                 for target in ("patriarch_game", "patriarch_game_domains", "patriarch_spike"):

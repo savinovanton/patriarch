@@ -1,5 +1,10 @@
-find_package(doctest CONFIG REQUIRED)
-find_package(zstd CONFIG REQUIRED)
+set(logic_package_scope "")
+if(MSVC AND PATRIARCH_CI_LOGIC_SHARD AND NOT PATRIARCH_SANITIZE_ADDRESS AND NOT PATRIARCH_BUILD_ENGINE)
+    # The shared-input inventory is generated after the top-level tools targets exist.
+    set(logic_package_scope GLOBAL)
+endif()
+find_package(doctest CONFIG REQUIRED ${logic_package_scope})
+find_package(zstd CONFIG REQUIRED ${logic_package_scope})
 find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 
 include(CTest)
@@ -633,3 +638,5 @@ endif()
 
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/doctest_case_properties.cmake")
+
+include("${CMAKE_SOURCE_DIR}/cmake/LogicInputs.cmake")

@@ -13,8 +13,8 @@ class MatrixMetricsTest(unittest.TestCase):
         return [dict(name=name, started_at="2026-12-12T00:01:00Z",
                      completed_at="2026-12-12T00:10:00Z") for name in sorted(names)]
 
-    def collect(self, jobs):
-        run = dict(id=1, name="CI", event="pull_request", conclusion="success", run_attempt=1,
+    def collect(self, jobs, attempt=1):
+        run = dict(id=1, name="CI", event="pull_request", conclusion="success", run_attempt=attempt,
                    created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z")
         with patch.object(metrics, "pages", side_effect=[
             [{"workflow_runs": [run]}], [[]], [{"jobs": jobs}],
@@ -22,7 +22,8 @@ class MatrixMetricsTest(unittest.TestCase):
             return metrics.collect()
 
     def test_current_and_historical_matrices_are_sampled(self):
-        for names, count in ((metrics.CI_JOBS, 22), (metrics.TWO_SHARD_LOGIC_CI_JOBS, 21),
+        for names, count in ((metrics.CI_JOBS, 23), (metrics.THREE_SHARD_LOGIC_CI_JOBS, 22),
+                             (metrics.TWO_SHARD_LOGIC_CI_JOBS, 21),
                              (metrics.THREE_SHARD_ASAN_CI_JOBS, 20),
                              (metrics.SPLIT_DEBUG_CI_JOBS, 17),
                              (metrics.PREVIOUS_CI_JOBS, 15),
@@ -34,14 +35,23 @@ class MatrixMetricsTest(unittest.TestCase):
                 self.assertEqual(result["pr_ci"], {"success": 1})
                 self.assertEqual(result["successful_pr_ci"]["n"], 1)
 
-    def test_current_matrix_requires_every_job(self):
-        for names in (metrics.CI_JOBS, metrics.TWO_SHARD_LOGIC_CI_JOBS,
+    def test_missing_jobs_cannot_complete_any_supported_matrix(self):
+        for names in (metrics.CI_JOBS, metrics.THREE_SHARD_LOGIC_CI_JOBS,
+                      metrics.TWO_SHARD_LOGIC_CI_JOBS,
                       metrics.THREE_SHARD_ASAN_CI_JOBS):
-            for missing in names:
+            # Without the new library job this is the supported historical 22-job matrix.
+            for missing in names - {metrics.OPTIMIZED_LOGIC_LIBRARY_JOB}:
                 with self.subTest(count=len(names), missing=missing):
                     result = self.collect(self.jobs(names - {missing}))
                     self.assertEqual(result["full_matrix_wait"], {"n": 0})
                     self.assertEqual(result["job_runtime"], {"n": 0})
+
+    def test_rerun_attempts_preserve_current_and_historical_samples(self):
+        for names in metrics.METRICS_CI_MATRICES:
+            with self.subTest(count=len(names)):
+                result = self.collect(self.jobs(names), attempt=2)
+                self.assertEqual(result["full_matrix_wait"]["n"], len(names))
+                self.assertEqual(result["additional_attempts"], 1)
 
     def test_historical_matrix_requires_every_original_job(self):
         for names in (metrics.PREVIOUS_CI_JOBS, metrics.HISTORICAL_CI_JOBS):
@@ -62,6 +72,7 @@ class MatrixMetricsTest(unittest.TestCase):
         for names in (
             metrics.SPLIT_DEBUG_CI_JOBS | {"MSVC relwithdebinfo (logic 1/2)"},
             metrics.TWO_SHARD_LOGIC_CI_JOBS | {"MSVC relwithdebinfo (logic 1/3)"},
+            metrics.TWO_SHARD_LOGIC_CI_JOBS | {metrics.OPTIMIZED_LOGIC_LIBRARY_JOB},
             metrics.CI_JOBS | metrics.optimized_logic_jobs(2),
             (metrics.CI_JOBS - {"MSVC relwithdebinfo (logic 3/3)"})
                 | metrics.optimized_logic_jobs(2),

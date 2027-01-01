@@ -15,8 +15,10 @@ REPO = "savinovanton/patriarch"
 REMOTE = f"https://github.com/{REPO}.git"
 PERFORMANCE_JOBS = frozenset({
     "Performance regression",
-    "Build benchmark (baseline)",
-    "Build benchmark (candidate)",
+    "Build benchmark (baseline 1/2)",
+    "Build benchmark (baseline 2/2)",
+    "Build benchmark (candidate 1/2)",
+    "Build benchmark (candidate 2/2)",
 })
 PERF = re.compile(r"^(src/(core|sim)/|bench/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|"
                   r"vcpkg\.json$|tools/bench_[^/]*\.py$|\.github/workflows/performance\.yml$|"

@@ -87,10 +87,12 @@ def optimized_logic_jobs(count: int) -> frozenset[str]:
 # A green preview or a partially published check suite is not the full matrix.
 ASAN_JOBS = asan_jobs(4)
 OPTIMIZED_LOGIC_SHARDS = optimized_logic_jobs(3)
+OPTIMIZED_LOGIC_LIBRARY_JOB = "MSVC relwithdebinfo (logic libraries)"
 CI_JOBS = ASAN_JOBS | OPTIMIZED_LOGIC_SHARDS | frozenset({
     "clang-format", "asset license registry", "contentlint (data/ and localisation)",
     "MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)",
     "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
+    OPTIMIZED_LOGIC_LIBRARY_JOB,
     "clang-cl debug", "clang-cl relwithdebinfo",
     "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
     "Linux gcc Tracy client", "clang-tidy (report only)",
@@ -99,12 +101,16 @@ CI_JOBS = ASAN_JOBS | OPTIMIZED_LOGIC_SHARDS | frozenset({
 
 def full_ci_reported(checks: list[dict]) -> bool:
     successful_by_run: dict[str, set[str]] = {}
+    latest_run = None
     for check in checks:
-        if check.get("workflow") == "CI" and check.get("state") == "SUCCESS":
+        if check.get("workflow") == "CI":
             run_id = RUN_ID_RE.search(check.get("link") or "")
             if run_id:
-                successful_by_run.setdefault(run_id.group(1), set()).add(check.get("name", ""))
-    return any(CI_JOBS <= names for names in successful_by_run.values())
+                rid = run_id.group(1)
+                latest_run = max(latest_run or 0, int(rid))
+                if check.get("state") == "SUCCESS":
+                    successful_by_run.setdefault(rid, set()).add(check.get("name", ""))
+    return CI_JOBS <= successful_by_run.get(str(latest_run), set())
 
 
 def summarize_checks(checks: list[dict]) -> tuple[str, int, list[str]]:

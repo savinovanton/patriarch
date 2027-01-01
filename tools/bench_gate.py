@@ -4,7 +4,6 @@ The stored reference supplies a source revision, never timings from another mach
 Only a regression verdict triggers a second paired measurement.
 """
 import argparse
-import hashlib
 import html
 import json
 import os
@@ -16,6 +15,8 @@ import sys
 
 import bench_capture
 import bench_compare
+import bench_parts
+from bench_parts import file_sha256
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,14 +77,18 @@ def windows_generator(ninja):
             *[f"-D{key}={value}" for key, value in BASE["cacheVariables"].items()]]
 
 
-def build(source, build_dir, installed_dir, log, *, ninja=None, timeout=LOCAL_BUILD_TIMEOUT):
+def configure_command(source, build_dir, installed_dir, ninja):
     # Both builds use the gate's recipe. The headers and generated PCH files stay
     # local to the corresponding revision and never enter the other build.
     hook = ROOT / "cmake" / "SimulationPch.cmake"
-    configure = ["cmake", *windows_generator(ninja), "-S", str(source), "-B", str(build_dir),
+    return ["cmake", *windows_generator(ninja), "-S", str(source), "-B", str(build_dir),
                  "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook.as_posix(),
                  *[f"-D{key}={value}" for key, value in BENCH_OPTIONS.items()],
-                 "-DVCPKG_INSTALLED_DIR=" + str(installed_dir)]
+            "-DVCPKG_INSTALLED_DIR=" + str(installed_dir)]
+
+
+def build(source, build_dir, installed_dir, log, *, ninja=None, timeout=LOCAL_BUILD_TIMEOUT):
+    configure = configure_command(source, build_dir, installed_dir, ninja)
     # Ninja schedules individual translation units across targets. MSBuild's
     # project limit and node-reuse switch apply only to the preset generator.
     compile_command = ["cmake", "--build", str(build_dir), "--config", "Release", "--target", "bench"]
@@ -94,14 +99,6 @@ def build(source, build_dir, installed_dir, log, *, ninja=None, timeout=LOCAL_BU
                        check=True, timeout=timeout)
         subprocess.run(compile_command, cwd=source, stdout=output, stderr=subprocess.STDOUT,
                        check=True, timeout=timeout)
-
-
-def file_sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def validate_profile(compiler, settings):
@@ -117,6 +114,60 @@ def validate_profile(compiler, settings):
     flags = settings["CMAKE_CXX_FLAGS_RELEASE"].split()
     if not {"/O2", "/DNDEBUG"}.issubset(flags) or any("sanitize" in settings[k].lower() for k in FLAG_KEYS):
         raise ValueError("Expected an optimized Release benchmark without sanitizers")
+
+
+def configure_part(source, build_dir, installed, ninja, log):
+    subprocess.run(configure_command(source, build_dir, installed, ninja), cwd=source,
+                   stdout=log, stderr=subprocess.STDOUT, check=True)
+    cache = bench_capture.read_cache(build_dir)
+    compiler = bench_capture.compiler_profile(build_dir, cache)
+    settings = {key: cache.get(key) for key in (*NINJA_SETTINGS, *FLAG_KEYS)}
+    validate_profile(compiler, settings)
+    roots = {"source": source, "build": build_dir, "installed": installed,
+             "gate": ROOT, "vcpkg": Path(os.environ["VCPKG_ROOT"])}
+    plan, edges, rules = bench_parts.make_plan(build_dir, ninja, roots)
+    return compiler, settings, plan, edges, rules
+
+
+def build_part(repo, work, reports, role, part, revisions, ninja, inputs):
+    source = source_worktree(repo, work / (role + "-source"), revisions[role])
+    build_dir = work / (role + "-build")
+    with (reports / (role + "-part-" + str(part) + ".log")).open("w", encoding="utf-8") as log:
+        compiler, settings, plan, _, _ = configure_part(
+            source, build_dir, work / "vcpkg_installed", ninja, log)
+        targets = bench_parts.assigned(plan, part)
+        # Ninja follows each selected object's own PCH dependency. PCH files
+        # remain local and are deliberately absent from the transferred parts.
+        subprocess.run(["cmake", "--build", str(build_dir), "--target", *targets], cwd=source,
+                       stdout=log, stderr=subprocess.STDOUT, check=True)
+    bench_parts.package_part(work / "package", build_dir, plan, part,
+                             bench_parts.identity(role, revisions, compiler, settings, inputs))
+
+
+def link_parts(repo, work, reports, directory, revisions, ninja, inputs):
+    validated = {}
+    profile = None
+    # Validate all four parts before importing objects or executing any link.
+    for role in ROLES:
+        source = source_worktree(repo, work / (role + "-source"), revisions[role])
+        build_dir = work / (role + "-build")
+        with (reports / (role + "-link.log")).open("w", encoding="utf-8") as log:
+            compiler, settings, plan, edges, rules = configure_part(
+                source, build_dir, work / "vcpkg_installed", ninja, log)
+        if profile is not None and profile != (compiler, settings):
+            raise ValueError("Compiler versions or build settings differ between benchmarks")
+        profile = compiler, settings
+        objects = bench_parts.read_parts(directory / role, plan,
+                                         bench_parts.identity(role, revisions, compiler, settings, inputs))
+        validated[role] = source, build_dir, plan, edges, rules, objects
+    prepared = {}
+    for role, (source, build_dir, plan, edges, rules, objects) in validated.items():
+        with (reports / (role + "-link.log")).open("a", encoding="utf-8") as log:
+            bench_parts.link(build_dir, ninja, plan, edges, rules, objects, log)
+        description = bench_capture.describe_build(source, build_dir)
+        package_build(work / "linked" / role, role, revisions, description)
+        prepared[role] = description[:3]
+    return prepared
 
 
 def package_build(directory, role, revisions, description):
@@ -214,6 +265,9 @@ def main():
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--build-only", choices=ROLES, help="Build one input for the paired CI comparison")
     phase.add_argument("--compare-packages", type=Path, help="Directory holding the two CI build artifacts")
+    phase.add_argument("--build-part", choices=ROLES, help="Build one complementary half of a benchmark")
+    phase.add_argument("--compare-parts", type=Path, help="Validate and link both halves of both revisions")
+    parser.add_argument("--part", type=int, choices=bench_parts.PARTS)
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--baseline-sha")
@@ -245,7 +299,20 @@ def main():
             baseline = reference_sha
         subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", baseline, candidate], check=True)
         revisions = {"baseline": baseline, "candidate": candidate}
-        if args.compare_packages:
+        if (args.build_part or args.compare_parts) and args.ninja is None:
+            raise ValueError("The split benchmark requires the MSVC Ninja toolchain")
+        if bool(args.build_part) != (args.part is not None):
+            raise ValueError("Use --part only together with --build-part")
+        inputs = {"suite": file_sha256(suite_path)} if args.build_part or args.compare_parts else {}
+        if inputs and args.reference:
+            inputs["reference"] = file_sha256(args.reference.resolve())
+        if args.build_part:
+            build_part(repo, work, reports, args.build_part, args.part, revisions, args.ninja.resolve(), inputs)
+            return 0
+        if args.compare_parts:
+            prepared = link_parts(repo, work, reports, args.compare_parts.resolve(), revisions,
+                                  args.ninja.resolve(), inputs)
+        elif args.compare_packages:
             prepared = read_packages(args.compare_packages.resolve(), revisions)
         else:
             if args.build_only and args.ninja is None:

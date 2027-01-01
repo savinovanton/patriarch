@@ -974,7 +974,8 @@ void Dispatcher::collect_occurrences(World& world,
     // The tick stream preserves accepted commands first, followed by direct drift in slot order.
     // Never replay the saved ring: restoration must not deliver old signals again.
     if (world.religion_enabled() && !religion_changes.empty()) {
-        const auto& rules = config_.religion ? *config_.religion : religion::rules_for({});
+        const CommandContent content{.religion = config_.religion.get()};
+        const auto& rules = religion::rules_for(content);
         for (const auto& change : religion_changes)
             add_religion(occurrences_, world, rules, change);
     }
