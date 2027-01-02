@@ -11,6 +11,14 @@
    is-focus force a state for the component gallery. Interactive blocks opt back into the mouse, because the
    body of a document ignores it. */
 
+/* A narrow rule on the paper edge, with the same visible thumb for every register.
+   The track is wider than the ink so the mouse can still grab it at 720p. */
+.folio scrollbarvertical { width: 10dp; }
+.folio scrollbarvertical slidertrack { background-color: $line; margin: 0 3dp; }
+.folio scrollbarvertical sliderbar { background-color: $green; min-height: 28dp; margin: 0 2dp; }
+.folio scrollbarvertical sliderbar:hover { background-color: $green_hover; }
+.folio scrollbarvertical sliderarrowdec, .folio scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
 /* ---- Button: secondary by default; btn-primary and btn-action are the main action */
 .btn {
     display: flex;

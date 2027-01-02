@@ -8,7 +8,7 @@
 </head>
 <body id="plots_window" data-model="plots_window" data-event-keydown="navigate()">
 <div id="plots-shield"></div>
-<div id="plots-sheet">
+<div id="plots-sheet" class="folio">
     <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
     <div id="plots-edge"></div>
     <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
