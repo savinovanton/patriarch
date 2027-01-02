@@ -38,6 +38,7 @@ cbuffer FrameConstants : register(b0) {
     float3 scenery_anchor;    // shared by forest floor, placement, detail and contact shadows
     float4 ground_info;       // tile side, samples per texel, padded page side, pages per row
     float4 ground_uv;         // xy = reciprocal atlas dimensions, z = town strength, w = locked LOD
+    float4 desk_info;         // enabled, plane z, world units per oak repeat, original sky enabled
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -57,6 +58,7 @@ Texture2D<float4> forest_canopy : register(t10); // RG = slopes, B = crown heigh
 Texture2D<float4> ground_material : register(t15); // RG = slopes, B = soil, A = grass
 Texture2D<uint> ground_pages : register(t16);
 Texture2D<float4> ground_atlas : register(t17);    // yard, path, paving, verge
+Texture2D<float4> desk_oak : register(t18);
 SamplerState linear_clamp : register(s0);
 SamplerState detail_wrap : register(s1);
 
@@ -864,6 +866,10 @@ void landscape(float2 xy, float2 dx, float2 dy, float footprint, float strength,
 }
 
 float4 ps_main(VsOut input) : SV_Target {
+    // CDLOD's final root may extend past the raster. Trim only this non-map padding for a desk sheet.
+    [branch] if (desk_info.x > 0.5 && (any(input.uv < 0.0) || any(input.uv > 1.0))) {
+        discard;
+    }
     const int2 size = int2(map_info.xy);
     const float2 texf = input.uv * map_info.xy;
     const int2 texel = clamp(int2(floor(texf)), int2(0, 0), size - 1);
@@ -2401,7 +2407,39 @@ PuffOut vs_puff(ModelVertexIn v, uint instance : SV_InstanceID) {
     return o;
 }
 
+cbuffer SkyConstants : register(b2) {
+    row_major float4x4 inv_view_proj;
+    float4 sky_high;  // rgb = sky above the horizon (before grading)
+    float4 sky_gold;  // rgb = gold clouds (before grading), a = strength 0..1
+};
+
+// The sea and the upper surface of the map share z = 0. Reconstruct the camera ray at the
+// *pixel*, not at the emitter: a rain streak can straddle the edge and a flake is near the eye.
+float3 desk_ray(float2 ndc) {
+    const float4 far_point = mul(inv_view_proj, float4(ndc, 1.0, 1.0));
+    return normalize(far_point.xyz / far_point.w - eye_zoom.xyz);
+}
+
+float2 desk_xy(float3 dir, float elevation) {
+    return eye_zoom.xy + dir.xy * ((elevation - eye_zoom.z) / min(dir.z, -1.0e-5));
+}
+
+float map_edge_distance(float2 xy) {
+    const float2 edge = max(-xy, xy - map_info.xy);
+    return length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0);
+}
+
+void clip_table_weather(float2 pixel) {
+    [branch] if (desk_info.x > 0.5) {
+        const float3 dir = desk_ray(pixel * view_info.zw * float2(2.0, -2.0) + float2(-1.0, 1.0));
+        if (dir.z >= 0.0 || map_edge_distance(desk_xy(dir, 0.0)) > 0.0) {
+            discard;
+        }
+    }
+}
+
 float4 ps_puff(PuffOut input) : SV_Target {
+    clip_table_weather(input.pos.xy);
     const float time = select_info.w;
     const float r = length(input.uv);
     if (r >= 1.0) {
@@ -2426,12 +2464,6 @@ float4 ps_puff(PuffOut input) : SV_Target {
 // the elevation of the view ray: the horizon (and everything below it, i.e. the ground beyond the map edge) is
 // the haze colour of the terrain, the sky above it turns slightly lighter, and on the sunset side a narrow band
 // of gold clouds lies along the horizon. The result goes through the same grading and vignette as the terrain.
-cbuffer SkyConstants : register(b2) {
-    row_major float4x4 inv_view_proj;
-    float4 sky_high;  // rgb = sky above the horizon (before grading)
-    float4 sky_gold;  // rgb = gold clouds (before grading), a = strength 0..1
-};
-
 struct SkyOut {
     float4 pos : SV_Position;
     float2 ndc : TEXCOORD0;
@@ -2445,9 +2477,85 @@ SkyOut vs_sky(uint id : SV_VertexID) {
     return o;
 }
 
+// Analytic solid geometry, in terrain texels. The map is a shallow slab, with a thin
+// unprinted margin, supported by the lower oak plane. A screen-space frame would have
+// neither foreshortening nor a visible cut edge on the camera-facing sides.
+float2 oak_coordinates(float2 uv) {
+    return 1.0 - abs(frac(uv * 0.5) * 2.0 - 1.0);
+}
+
+float3 matte_oak(float2 uv, float2 dx, float2 dy, float3 view) {
+    // Mip gradients come from the unfurled plane. Mirroring the grain must not produce a seam.
+    const float3 wood = desk_oak.SampleGrad(linear_clamp, oak_coordinates(uv), dx, dy).rgb;
+    const float step_uv = max(1.0 / 1024.0, max(length(dx), length(dy)));
+    const float r = desk_oak.SampleGrad(linear_clamp, oak_coordinates(uv + float2(step_uv, 0.0)), dx, dy).r;
+    const float b = desk_oak.SampleGrad(linear_clamp, oak_coordinates(uv + float2(0.0, step_uv)), dx, dy).r;
+    const float2 slope = (float2(r, b) - wood.rr) * (1.45 / (1024.0 * step_uv));
+    const float3 normal = normalize(float3(-slope, 1.0));
+    const float3 light = normalize(float3(-0.55, -0.74, 0.83));
+    const float3 halfway = normalize(light + view);
+    const float rough = clamp(0.90 - wood.r * 0.39, 0.64, 0.94);
+    const float a2 = rough * rough * rough * rough;
+    const float nh = saturate(dot(normal, halfway));
+    const float nl = saturate(dot(normal, light));
+    const float nv = saturate(dot(normal, view));
+    const float den = nh * nh * (a2 - 1.0) + 1.0;
+    const float k = (rough + 1.0) * (rough + 1.0) * 0.125;
+    const float visibility = 0.25 / (lerp(nl, 1.0, k) * lerp(nv, 1.0, k));
+    const float fresnel = 0.036 + 0.964 * pow(1.0 - saturate(dot(view, halfway)), 5.0);
+    const float spec = nl * fresnel * a2 * visibility / (3.141593 * den * den);
+    const float3 albedo = wood * wood * float3(0.84, 0.78, 0.72);
+    return sqrt(max(0.0, albedo * (0.32 + nl * 0.91) + spec * float3(1.0, 0.79, 0.53)));
+}
+
+float3 desk_surface(float3 dir, float2 surface, float2 table, float2 uv, float2 dx, float2 dy,
+                    float aa, float2 ndc) {
+    const float thickness = -desk_info.y;
+    const float rim = thickness * 1.5;
+    const float dist = map_edge_distance(surface);
+    const float edge = map_edge_distance(table) - rim;
+    const float2 light_delta = thickness * float2(1.25, 1.55);
+    const float shade = 1.0 - smoothstep(-thickness, 2.4 * thickness, map_edge_distance(table - light_delta) - rim);
+    const float contact = exp(-max(edge, 0.0) / (thickness * 3.8));
+    const float3 oak = matte_oak(uv, dx, dy, -dir);
+    float3 result = oak * (1.0 - 0.48 * shade) * (1.0 - 0.34 * contact);
+    // Intersect the extruded vertical faces. The near faces show the laminate strata, the
+    // far faces are hidden by the top of the map. Anti-alias at the actual projected width.
+    const float2 travel = table - surface;
+    const float2 inv_travel = (step(0.0, travel) * 2.0 - 1.0) / max(abs(travel), 1.0e-5);
+    const float2 entry = max((-rim - surface) * inv_travel, (map_info.xy + rim - surface) * inv_travel);
+    const float2 near_hit = min((-rim - surface) * inv_travel, (map_info.xy + rim - surface) * inv_travel);
+    const float t = max(near_hit.x, near_hit.y);
+    const float2 hit = lerp(surface, table, saturate(t));
+    const float lateral = map_edge_distance(hit) - rim;
+    const float visible = step(t, min(entry.x, entry.y) + 1.0e-4) * step(0.0, t) *
+                          (1.0 - smoothstep(0.0, aa, lateral));
+    const float3 cut = lerp(float3(0.36, 0.24, 0.14), float3(0.72, 0.58, 0.36), 1.0 - saturate(t));
+    result = lerp(result, cut, visible);
+    const float bevel = smoothstep(rim - 0.4 * thickness - aa, rim + aa, dist);
+    const float3 paper = lerp(float3(0.84, 0.75, 0.57), float3(0.54, 0.40, 0.24), bevel);
+    result = lerp(result, paper, 1.0 - smoothstep(rim - aa * 0.5, rim + aa * 0.5, dist));
+    // Keep the table in steady, warm light. Winter exposure, fog and political colours belong to the map.
+    return saturate(result * (1.0 - 0.18 * smoothstep(0.72, 1.9, dot(ndc, ndc))));
+}
+
 float4 ps_sky(SkyOut input) : SV_Target {
-    const float4 far_point = mul(inv_view_proj, float4(input.ndc, 1.0, 1.0));
-    const float3 dir = normalize(far_point.xyz / far_point.w - eye_zoom.xyz);
+    const float3 dir = desk_ray(input.ndc);
+    [branch] if (desk_info.x > 0.5) {
+        const float2 surface = desk_xy(dir, 0.0);
+        const float2 table = desk_xy(dir, desk_info.y);
+        const float2 uv = table * float2(0.78, 1.0) / desk_info.z;
+        const float2 dx = ddx(uv);
+        const float2 dy = ddy(uv);
+        const float dist = map_edge_distance(surface);
+        const float aa = max(fwidth(dist), 0.001);
+        [branch] if (dir.z < -1.0e-5 && dist > 0.0 && eye_zoom.z > 0.0) {
+            return float4(desk_surface(dir, surface, table, uv, dx, dy, aa, input.ndc), 1.0);
+        }
+    }
+    [branch] if (desk_info.w < 0.5) {
+        discard;  // Preserve the clear background of captures/test scenes with the sky disabled.
+    }
     const float elevation = degrees(asin(clamp(dir.z, -1.0, 1.0)));  // above the horizon, negative below
 
     // Angle between the view ray and the sun around the vertical axis; +-pi (the noise seam) is opposite the sun.
@@ -2542,6 +2650,7 @@ PrecipitationOut vs_precipitation(uint vertex : SV_VertexID, uint instance : SV_
 }
 
 float4 ps_precipitation(PrecipitationOut input) : SV_Target {
+    clip_table_weather(input.pos.xy);
     const float falloff = saturate(1.0 - dot(input.uv, input.uv));
     return float4(input.color.rgb, input.color.a * falloff * falloff);
 }

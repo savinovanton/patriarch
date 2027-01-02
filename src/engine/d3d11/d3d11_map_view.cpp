@@ -5,6 +5,7 @@
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
 #include "pat/engine/ground_material.hpp"
+#include "pat/engine/image_file.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/river_vessels.hpp"
 #include "pat/engine/road_traffic.hpp"
@@ -48,7 +49,8 @@ constexpr UINT kCanopySrvSlot = 10;   // t10: small tiling crown relief (E36-T10
 constexpr UINT kGroundMaterialSlot = 15;
 constexpr UINT kGroundPagesSlot = 16;
 constexpr UINT kGroundAtlasSlot = 17;
-constexpr UINT kMapSrvCount = kGroundAtlasSlot + 1;
+constexpr UINT kDeskSlot = 18;
+constexpr UINT kMapSrvCount = kDeskSlot + 1;
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -83,6 +85,7 @@ struct FrameCB {
     float scenery_anchor[3];  // fixed model LOD reference in a close shot
     float ground_info[4];     // tile size, samples per texel, page side, pages per row
     float ground_uv[4];       // xy = reciprocal atlas dimensions, z = town strength, w = locked LOD
+    float desk_info[4];       // enabled, plane z, world units per repeat, original sky enabled
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -366,7 +369,7 @@ public:
             nodes_.resize(kMaxNodes);
         }
         last_nodes_ = nodes_.size();
-        if (nodes_.empty()) {
+        if (nodes_.empty() && !desk_srv_) {
             return;
         }
         D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -384,6 +387,11 @@ public:
         ctx->Unmap(instance_vb_.Get(), 0);
 
         FrameCB cb{};
+        cb.desk_info[0] = desk_srv_ ? 1.0f : 0.0f;
+        const float sheet_span = std::min(geometry_.width, geometry_.height);
+        cb.desk_info[1] = -std::max(0.35f, sheet_span * 0.0016f);
+        cb.desk_info[2] = std::max(32.0f, sheet_span * 0.42f);
+        cb.desk_info[3] = frame.light.sky ? 1.0f : 0.0f;
         std::memcpy(cb.view_proj, frame.view_proj.data(), sizeof(cb.view_proj));
         cb.eye_zoom[0] = frame.eye.x;
         cb.eye_zoom[1] = frame.eye.y;
@@ -572,6 +580,7 @@ public:
         srvs[kGroundMaterialSlot] = ground_material_srv_.Get();
         srvs[kGroundPagesSlot] = ground_pages_srv_.Get();
         srvs[kGroundAtlasSlot] = ground_atlas_srv_.Get();
+        srvs[kDeskSlot] = desk_srv_.Get();
         ctx->VSSetShaderResources(0, kCanopySrvSlot + 1, srvs);
         ctx->PSSetShaderResources(0, kMapSrvCount, srvs);
         ID3D11SamplerState* samplers[2] = {sampler_.Get(), detail_sampler_.Get()};
@@ -620,7 +629,7 @@ public:
                             bird_count);
         }
 
-        if (frame.light.sky) {
+        if (frame.light.sky || desk_srv_) {
             draw_sky(frame, ctx);
         }
 
@@ -1509,6 +1518,11 @@ private:
         ctx->PSSetShader(shaders_.sky_ps.Get(), nullptr, 0);
         ID3D11Buffer* cbs[3] = {frame_cb_.Get(), material_cb_.Get(), sky_cb_.Get()};
         ctx->PSSetConstantBuffers(0, 3, cbs);
+        // Other world draws can replace SRVs/samplers. Bind the desk explicitly for the background.
+        ID3D11ShaderResourceView* desk = desk_srv_.Get();
+        ctx->PSSetShaderResources(kDeskSlot, 1, &desk);
+        ID3D11SamplerState* detail = detail_sampler_.Get();
+        ctx->PSSetSamplers(1, 1, &detail);
         ctx->Draw(3, 0);
     }
 
@@ -1565,6 +1579,23 @@ private:
     }
 
     [[nodiscard]] core::Result<void> create_textures() {
+        if (!desc_.desk_texture.empty()) {
+            std::vector<std::uint8_t> pixels;
+            PixelSize size{};
+            if (!decode_image_file(desc_.desk_texture, pixels, size)) {
+                PAT_LOG_WARN(kLogCat, "cannot load cartography desk '{}'", desc_.desk_texture.string());
+            } else if (auto r = make_texture<std::uint8_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                           pixels.data(),
+                                                           4,
+                                                           desk_srv_,
+                                                           "desk texture creation failed",
+                                                           static_cast<std::uint32_t>(size.w),
+                                                           static_cast<std::uint32_t>(size.h),
+                                                           true);
+                       !r) {
+                return r;
+            }
+        }
         static const auto material = build_ground_material();
         if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
                                                  material.data(),
@@ -2203,6 +2234,7 @@ private:
     ComPtr<ID3D11ShaderResourceView> ground_material_srv_;
     ComPtr<ID3D11ShaderResourceView> ground_pages_srv_;
     ComPtr<ID3D11ShaderResourceView> ground_atlas_srv_;
+    ComPtr<ID3D11ShaderResourceView> desk_srv_;
     std::uint32_t ground_width_ = 0;
     std::uint32_t ground_height_ = 0;
     InstancedModels trees_;

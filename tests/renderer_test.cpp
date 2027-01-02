@@ -367,6 +367,95 @@ TEST_CASE("Map view: switching the map mode recolours without rebuilding geometr
     CHECK(differing_pixels(mood, random) > 5000);
 }
 
+TEST_CASE("Map view: cartography desk is opt-in and leaves the map pixels intact") {
+    using namespace pat::engine;
+    MapFixture fx;
+    const auto dir = fresh_dir("patriarch_cartography_desk_test");
+    const auto texture = dir / "oak.png";
+    std::vector<std::uint8_t> oak(16u * 16u * 4u);
+    for (std::size_t i = 0; i < oak.size(); i += 4) {
+        oak[i] = 180;
+        oak[i + 1] = 100;
+        oak[i + 2] = 35;
+        oak[i + 3] = 255;
+    }
+    REQUIRE(write_png_file(texture, 16, 16, oak));
+    MapViewDesc desc;
+    desc.desk_texture = texture;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    auto desk = std::move(created).value();
+    // Both views share the same camera, map, water and simulated time. Only the background differs.
+    for (const MapMode mode : {MapMode::Terrain, MapMode::Owners, MapMode::Mood, MapMode::Random}) {
+        fx.view->set_mode(mode);
+        desk->set_mode(mode);
+        auto frame = fx.frame();
+        frame.light.sky = false;
+        const auto plain = fx.render(frame);
+        fx.view.swap(desk);
+        const auto framed = fx.render(frame);
+        fx.view.swap(desk);
+        CHECK(differing_pixels(plain, framed) > 1000);
+        std::size_t unchanged_map = 0;
+        std::size_t changed_map = 0;
+        for (std::size_t i = 0; i < plain.size(); i += 4) {
+            // The existing fixture clears to (0.02,0.02,0.02); every other pixel belongs to the map.
+            if (plain[i] != 5 || plain[i + 1] != 5 || plain[i + 2] != 5) {
+                changed_map +=
+                    (plain[i] != framed[i] || plain[i + 1] != framed[i + 1] || plain[i + 2] != framed[i + 2])
+                        ? 1U
+                        : 0U;
+                ++unchanged_map;
+            }
+        }
+        CHECK(unchanged_map > 1000);
+        CHECK(changed_map == 0);
+    }
+    // In a turned view the sheet crosses both axes of a particle quad. Compare the visible
+    // desk against the exact opaque coverage, including near-camera rain that straddles the cut.
+    fx.camera.set_yaw(-0.31f);
+    fx.camera.set_focus(50.0f, 35.0f);
+    fx.view->set_mode(MapMode::Terrain);
+    desk->set_mode(MapMode::Terrain);
+    auto weather = fx.frame();
+    weather.light.sky = false;
+    weather.weather_day = pat::sim::Date::from_ymd(1703, 1, 15).days();
+    const auto unframed = fx.render(weather);
+    fx.view.swap(desk);
+    const auto dry = fx.render(weather);
+    weather.style.precipitation = 1.0f;
+    for (const auto kind : {PrecipitationKind::Snow, PrecipitationKind::Drizzle, PrecipitationKind::Rain}) {
+        weather.precipitation_kind = kind;
+        const auto wet = fx.render(weather);
+        std::size_t wood_pixels = 0;
+        std::size_t wet_wood = 0;
+        for (std::size_t i = 0; i < dry.size(); i += 4) {
+            if (unframed[i] == 5 && unframed[i + 1] == 5 && unframed[i + 2] == 5 &&
+                (dry[i] != 5 || dry[i + 1] != 5 || dry[i + 2] != 5)) {
+                ++wood_pixels;
+                if (dry[i] != wet[i] || dry[i + 1] != wet[i + 1] || dry[i + 2] != wet[i + 2]) {
+                    ++wet_wood;
+                }
+            }
+        }
+        CHECK(wood_pixels > 1000);
+        CHECK(wet_wood == 0);
+        CHECK(differing_pixels(wet, dry) > 0);
+    }
+    fx.view.swap(desk);
+    fx.view->set_mode(MapMode::Random);
+
+    // A missing optional image is a safe fallback, including ordinary generated/capture views.
+    const auto before = fx.render(fx.frame());
+    desc.desk_texture = dir / "absent.jpg";
+    auto fallback = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(fallback.has_value());
+    fx.view = std::move(fallback).value();
+    fx.view->set_mode(MapMode::Random);
+    CHECK(fx.render(fx.frame()) == before);
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Map view: lighting - sun direction, relief shadows and haze change the picture") {
     MapFixture fx;
     fx.view->set_mode(pat::engine::MapMode::Terrain);

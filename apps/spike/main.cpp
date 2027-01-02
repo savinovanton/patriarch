@@ -1642,6 +1642,10 @@ int main(int argc, char** argv) {
                                                          !map_keys[province.id - 1].empty();
                                               });
     MapViewDesc view_desc;
+    if (interactive_camera && complete_geo_map) {
+        view_desc.desk_texture = std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR).parent_path() /
+                                 "art" / "cartographer_oak.jpg";
+    }
     view_desc.lock_scenery = opt.capture && opt.lock_scenery;
     view_desc.rivers = rivers;
     view_desc.roads = roads.roads;

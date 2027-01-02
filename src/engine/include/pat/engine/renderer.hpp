@@ -83,6 +83,9 @@ struct MapViewDesc {
     std::span<const mapdata::CityLandmark> landmarks;
     /// Reserve worst-case visible tree capacity only for close, locked capture shots.
     bool lock_scenery = false;
+    /// Optional tiling oak image for the desk outside the physical map sheet. Empty preserves the
+    /// ordinary landscape/capture background. A missing image also keeps that background.
+    std::filesystem::path desk_texture;
 };
 
 /// Per-frame inputs of the map renderer.
