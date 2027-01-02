@@ -583,6 +583,7 @@ if(PATRIARCH_BUILD_ENGINE)
         save_loader_test.cpp
         save_recovery_test.cpp
         campaign_start_test.cpp
+        campaign_shortcuts_test.cpp
         campaign_menu_test.cpp
         army_commander_view_test.cpp
         army_map_view_test.cpp

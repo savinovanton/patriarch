@@ -4,6 +4,7 @@
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/engine/key_binding.hpp"
 #include "pat/engine/window.hpp"
 
 #include <RmlUi/Core.h>
@@ -366,6 +367,10 @@ scan_directory(const std::filesystem::path& file) {
 }
 
 }  // namespace
+
+std::string key_binding_id(int scancode) {
+    return key_binding_id(map_key(scancode));
+}
 
 struct UiContext::Impl {
     UiSystemInterface system;

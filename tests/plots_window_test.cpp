@@ -227,6 +227,38 @@ TEST_CASE("Plots follows Penpot and switches from a known plot to a coup review 
     CHECK_FALSE(f.window->visible());
 }
 
+TEST_CASE("Plots keeps full names and selection inside a scrollable list of claimants") {
+    Fixture f("plots.rml", kIcons);
+    auto view = scenario();
+    view.plots.clear();
+    view.create.clear();
+    for (std::uint32_t i = 1; i <= 12; ++i) {
+        const auto id = ui::FamilyId(i);
+        ui::CrisisPerson person{id,
+                                ui::CrisisHouseId(1),
+                                i == 2 ? "Ксения Андреевна Голицына" : "Матвей Иванович Голицын",
+                                "Голицыны"};
+        view.create.push_back({person, order(Action::StartPlot, 0, id), std::nullopt});
+    }
+    f.window->update(view);
+    f.window->show(true);
+    f.settle();
+    f.click(f.el("plots-empty-create"));
+    auto* list = f.el("plots-choices");
+    REQUIRE(list->GetClientWidth() > 350.0f);
+    CHECK(list->GetScrollHeight() > list->GetClientHeight());
+    for (auto* row : {f.el("plots-choice-1"), f.el("plots-choice-2"), f.el("plots-choice-12")}) {
+        CHECK(row->GetOffsetWidth() >= list->GetClientWidth() - 2.0f);
+        CHECK(row->GetAbsoluteLeft() + row->GetOffsetWidth() <=
+              list->GetAbsoluteLeft() + list->GetClientWidth() + 2.0f);
+        CHECK(row->GetScrollWidth() <= row->GetClientWidth() + 1.0f);
+        CHECK(row->GetOffsetHeight() < 116.0f);
+    }
+    f.click(f.el("plots-choice-2"));
+    CHECK(f.text("plots-choice-name").find("Ксения Андреевна Голицына") != std::string::npos);
+    CHECK(f.el("plots-choice-2")->IsClassSet("plots-selected"));
+}
+
 TEST_CASE("Plots explains denied creation choices and rejects a confirmation when the sovereign changes") {
     Fixture f("plots.rml", kIcons);
     auto view = scenario();

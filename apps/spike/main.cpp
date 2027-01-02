@@ -9,6 +9,7 @@
 // V = vsync, F5 = reload shaders, F11 = fullscreen, Esc = quit.
 
 #include "live_event_demo.hpp"
+#include "campaign_shortcuts.hpp"
 #include "pause_session.hpp"
 #include "army_windows.hpp"
 #include "treasury_windows.hpp"
@@ -3797,6 +3798,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         menu->press_item("continue");
     }
+    pat::spike::CampaignShortcuts campaign_shortcuts;
     while (running) {
         const std::int64_t frame_start = now_ns();
         if (save_frame_bench && !save_frame_bench->begin_frame(frame_start)) {
@@ -3876,7 +3878,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 quit_after_decision = true;
                 continue;
             }
-            // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
+            // Campaign pause is routed before RmlUi; other consumed UI events never reach the map.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
             // A key or click that closed a modal still belongs to it. Never replay it on the map.
@@ -3886,6 +3888,24 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (const auto* move = std::get_if<event::MouseMove>(&e)) {
                 cursor_x = move->x;
                 cursor_y = move->y;
+            }
+            if (const auto* focus = std::get_if<event::FocusChanged>(&e); focus && !focus->gained) {
+                key_w = key_a = key_s = key_d = key_q = key_e = false;
+                if (left_down)
+                    camera.release_pan();
+                left_down = right_down = false;
+            }
+            const std::string_view pause_binding =
+                menu ? std::string_view(menu->settings().keys[static_cast<std::size_t>(pat::ui::KeyAction::Pause)])
+                     : std::string_view("space");
+            const auto shortcut = campaign_shortcuts.handle_event(
+                e, ui ? ui->context() : nullptr, pause_binding,
+                !time_bar || modal || army_picking || decision.has_value() || story_pause.has_value() ||
+                    before_campaign_sheet.has_value());
+            if (shortcut.consumed) {
+                if (shortcut.toggle_pause)
+                    time_bar->toggle_pause();
+                continue;
             }
             if (const auto* key = std::get_if<event::Key>(&e);
                 ai_window && key && key->scancode == kScancodeF6) {
@@ -4062,8 +4082,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                key->scancode < kScancode1 + pat::ui::HudWindow::kNavCount && hud != nullptr) {
                         // Alt+1..9 keep their original entries, Alt+0 toggles the agenda.
                         hud->press_nav(pat::ui::HudWindow::nav_key(key->scancode - kScancode1));
-                    } else if (key->scancode == scancode::space && time_bar != nullptr) {
-                        time_bar->toggle_pause();
                     } else if (key->scancode >= kScancode1 && key->scancode < kScancode1 + 5 && time_bar != nullptr) {
                         // 1..5: game speed, as in the mockup; the map mode moved to M.
                         time_bar->press_speed(key->scancode - kScancode1 + 1);

@@ -209,7 +209,13 @@ TEST_CASE("TimeBar: the date and controls follow the scaled HUD board at each re
 
         // The running layout places the extra captions above and below the controls.
         auto* hint = fx.by_id("hint");
-        CHECK(fx.by_id("badge-paused")->GetAbsoluteTop() < pause.y * scale);
+        auto* badge = fx.by_id("badge-paused");
+        CHECK(badge->GetAbsoluteTop() >= 0.0f);
+        CHECK(badge->GetAbsoluteTop() + badge->GetOffsetHeight() <= fx.by_id("pause")->GetAbsoluteTop());
+        CHECK(near_px(badge->GetAbsoluteLeft(), fx.by_id("pause")->GetAbsoluteLeft()));
+        CHECK(badge->GetScrollWidth() <= badge->GetClientWidth() + 1.0f);
+        CHECK(hint->GetScrollWidth() <= hint->GetClientWidth() + 1.0f);
+        CHECK(hint->GetAbsoluteTop() + hint->GetOffsetHeight() <= topbar.h * scale + 1.0);
         CHECK(hint->GetAbsoluteTop() > (pause.y + pause.h) * scale);
         CHECK(near_px(hint->GetAbsoluteLeft() + hint->GetOffsetWidth(),
                       (last_speed.x + last_speed.w) * scale + x_offset));

@@ -50,7 +50,7 @@ body { pointer-events: none; }
 .family-relative-name { display: block; font-family: "PT Serif"; font-size: 17dp; }
 .family-empty-relations { color: $muted; padding: 8dp; font-size: 13dp; }
 #family-viewport { position: absolute; left: 373dp; top: 254dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: $light; border: 1.5dp $line; }
-#family-viewport { clip: always; drag: drag; cursor: move; }
+#family-viewport { clip: always; drag: drag; cursor: arrow; }
 #family-layer, #family-lines, #family-nodes { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
 /* The mesh uses the host colour for descent and its own colour for marriages. */
 #family-lines { pointer-events: none; color: $muted; }
