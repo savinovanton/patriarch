@@ -281,6 +281,17 @@ struct MapFixture {
         return f;
     }
 
+    pat::engine::MapFrame overhead(float ground_z, float distance) const {
+        const pat::engine::Vec3 target{128.0f, 64.0f, ground_z};
+        auto f = frame();
+        f.eye = {target.x, target.y, target.z + distance};
+        f.view_proj = pat::engine::perspective(0.8f, 640.0f / 360.0f, 1.0f, 10000.0f) *
+                      pat::engine::look_at(f.eye, target, {0.0f, 1.0f, 0.0f});
+        f.light.shadow_steps = 0;
+        f.light.haze = 0.0f;
+        return f;
+    }
+
     std::vector<std::uint8_t> render(const pat::engine::MapFrame& f) {
         REQUIRE(renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view->draw(f);
@@ -497,6 +508,43 @@ TEST_CASE("Map view: lighting - sun direction, relief shadows and haze change th
     pat::engine::MapLighting weak = base;
     weak.shadow_strength = 0.0f;
     CHECK(differing_pixels(lit(weak), without_shadows) == 0);
+}
+
+TEST_CASE("Map view: regional light filters unresolved ridge normals without erasing nearby relief") {
+    MapFixture fx;
+    std::fill(fx.map.provinces.begin(), fx.map.provinces.end(), std::uint16_t{1});
+    fx.map.sea_level = 10000;
+    fx.map.water_body.clear();
+    fx.map.water_surfaces.clear();
+    // Two opposing slopes in every four samples. At eight samples per pixel the light
+    // must not catch the same side of each subpixel ridge across the whole overview.
+    for (std::size_t i = 0; i < fx.map.heights.size(); ++i) {
+        fx.map.heights[i] = i % 4 < 2 ? std::uint16_t{18000} : std::uint16_t{24000};
+    }
+    auto created = fx.renderer->create_map_view(fx.map, {});
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    const auto sun_contrast = [&](float texels_per_pixel) {
+        const float distance = texels_per_pixel * 180.0f / std::tan(0.4f);
+        auto f = fx.overhead(fx.view->geometry().world_z(21000.0f), distance);
+        f.light.sun_elevation_deg = 30.0f;
+        f.light.sun_azimuth_deg = 90.0f;
+        const auto east = fx.render(f);
+        f.light.sun_azimuth_deg = 270.0f;
+        const auto west = fx.render(f);
+        int delta = 0;
+        for (int y = 176; y < 184; ++y) {
+            for (int x = 316; x < 324; ++x) {
+                const auto a = pixel(east, 640, x, y);
+                const auto b = pixel(west, 640, x, y);
+                delta += std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b);
+            }
+        }
+        return static_cast<float>(delta) / (8 * 8 * 3);
+    };
+    CHECK(sun_contrast(0.5f) > 8.0f);
+    CHECK(sun_contrast(8.0f) < 3.0f);
 }
 
 TEST_CASE("Map view: art style - off by default, winter palette and grading change the picture") {
@@ -1119,6 +1167,125 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     REQUIRE(flooded.has_value());
     CHECK(differing_pixels(render(*flooded.value(), 0.0f, 1.0f),
                            render(*flooded.value(), 0.0f, 1.0f, 1.0f)) == 0);
+}
+
+TEST_CASE("Map view: broad canopy reaches top-down views before instance fade and preserves close detail") {
+    MapFixture fx;
+    std::fill(fx.map.provinces.begin(), fx.map.provinces.end(), std::uint16_t{1});
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    fx.map.water_body.clear();
+    fx.map.water_surfaces.clear();
+    fx.map.vegetation = pat::mapdata::generate_vegetation(fx.map);
+    for (auto& density : fx.map.vegetation.density) {
+        std::fill(density.begin(), density.end(), std::uint8_t{0});
+    }
+    auto& conifers = fx.map.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    std::fill(conifers.begin(), conifers.end(), std::uint8_t{255});
+    auto created = fx.renderer->create_map_view(fx.map, {});
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    const float ground_z = fx.view->geometry().world_z(20000.0f);
+    const auto frame = [&](float distance, float canopy) {
+        auto f = fx.overhead(ground_z, distance);
+        f.style.forest = 1.0f;
+        f.style.far_forest = canopy;
+        return f;
+    };
+    const auto before_handoff = frame(70.0f, 0.0f);
+    const auto range =
+        pat::engine::forest_range(pat::engine::pixels_per_unit(before_handoff.view_proj, 360.0f), 1.0f);
+    // The central 32x32 pixels are less than 71 texels from the eye. The old distance-only
+    // canopy contributes nothing there: this specifically catches an unreachable top-down layer.
+    REQUIRE(range.fade > 71.0f);
+    const auto flat = fx.render(before_handoff);
+    const auto groups = fx.render(frame(70.0f, 1.0f));
+    std::size_t changed = 0;
+    for (std::size_t y = 164; y < 196; ++y) {
+        for (std::size_t x = 304; x < 336; ++x) {
+            const auto i = (y * 640 + x) * 4;
+            changed += (flat[i] != groups[i] || flat[i + 1] != groups[i + 1] || flat[i + 2] != groups[i + 2])
+                           ? 1U
+                           : 0U;
+        }
+    }
+    CHECK(changed > 10);
+    CHECK(groups == fx.render(frame(70.0f, 1.0f)));
+    // At close scale neither the original distance handoff nor the new footprint handoff is active.
+    CHECK(fx.render(frame(30.0f, 0.0f)) == fx.render(frame(30.0f, 1.0f)));
+    // Moving away and returning must not reseed or retain any temporal state.
+    (void)fx.render(frame(200.0f, 1.0f));
+    CHECK(groups == fx.render(frame(70.0f, 1.0f)));
+
+    // Even the strongest political wash must retain crown-sized highlights and shaded gaps.
+    // Use one uniform province: a colour boundary must not satisfy this check.
+    fx.view->set_mode(pat::engine::MapMode::Owners);
+    auto political = frame(200.0f, 0.0f);
+    political.zoom_fraction = 1.0f;
+    const auto wash = fx.render(political);
+    political.style.far_forest = 1.0f;
+    const auto grove = fx.render(political);
+    std::size_t lights = 0;
+    std::size_t gaps = 0;
+    for (std::size_t y = 140; y < 220; ++y) {
+        for (std::size_t x = 246; x < 394; ++x) {
+            const auto green = (y * 640 + x) * 4 + 1;
+            const int delta = static_cast<int>(grove[green]) - wash[green];
+            lights += delta > 6 ? 1U : 0U;
+            gaps += delta < -12 ? 1U : 0U;
+        }
+    }
+    CHECK(lights > 50);
+    CHECK(gaps > 300);
+    CHECK(grove == fx.render(political));
+}
+
+TEST_CASE("Map view: cloud banks brighten patches above land and leave the close camera clear") {
+    using namespace pat::engine;
+    MapFixture fx;
+    fx.view->set_mode(MapMode::Terrain);
+    // Without direct light a cast shadow cannot change the image. Isolate the visible
+    // layer and check that a low camera never intersects it, even with clouds enabled.
+    auto frame = fx.frame();
+    frame.light.sun_intensity = 0.0f;
+    frame.light.sun_elevation_deg = 52.0f;
+    frame.light.shadow_steps = 0;
+    frame.light.haze = 0.0f;
+    frame.time_s = 18.0f;
+    const auto bare = fx.render(frame);
+    frame.style.clouds = 1.0f;
+    const auto above = fx.render(frame);
+    std::size_t illuminated = 0;
+    std::size_t exterior = 0;
+    std::size_t spill = 0;
+    for (std::size_t i = 0; i < above.size(); i += 4) {
+        const auto lift = static_cast<int>(above[i + 2]) - bare[i + 2];
+        if (bare[i] == 5 && bare[i + 1] == 5 && bare[i + 2] == 5) {
+            ++exterior;
+            spill += (lift != 0 || above[i] != 5 || above[i + 1] != 5) ? 1u : 0u;
+        } else if (lift > 3) {
+            ++illuminated;
+        }
+    }
+    CHECK(exterior > 1000);
+    CHECK(spill == 0);
+    CHECK(illuminated > 500);
+    CHECK(illuminated < (640u * 360u - exterior) / 2);
+    frame.time_s += 5.0f;
+    CHECK(differing_pixels(above, fx.render(frame)) > 500);
+    frame.time_s -= 5.0f;
+    CHECK(above == fx.render(frame));
+    frame.light.sun_elevation_deg = -5.0f;
+    const auto night = fx.render(frame);
+    frame.style.clouds = 0.0f;
+    CHECK(night == fx.render(frame));
+    fx.camera.set_distance(32.0f);
+    frame = fx.frame();
+    frame.light.sun_intensity = 0.0f;
+    const auto close = fx.render(frame);
+    frame.style.clouds = 1.0f;
+    CHECK(close == fx.render(frame));
 }
 
 TEST_CASE("Map view: tree wind and cloud shadows follow only the capture frame time") {

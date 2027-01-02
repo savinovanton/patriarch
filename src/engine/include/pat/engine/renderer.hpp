@@ -148,7 +148,7 @@ struct MapStyle {
     float wind_azimuth_deg = 60.0f;
     /// Tree sway amplitude (E36-T05), 0 = still .. 1 = full; uses the forest instances and frame time.
     float wind = 0.0f;
-    /// Drifting cloud shadows across the land (E36-T05), 0 = none .. 1 = full; uses frame time.
+    /// Wind-driven clouds and their shadows, 0 = none .. 1 = full. Zooming in leaves just shadows.
     float clouds = 0.0f;
     /// Farmland in strips near the camera (E5-A9), 0 = none .. 1 = full: patches of the three-field rotation
     /// on the plains, ploughed in strips along a hash of the patch or the contour lines; green and yellow in

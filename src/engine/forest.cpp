@@ -10,6 +10,10 @@ namespace pat::engine {
 
 namespace {
 
+float forest_sample(core::Pcg32& rng) {
+    return static_cast<float>(rng.next_u32() >> 16U) * (1.0f / 65536.0f);
+}
+
 std::size_t mesh_index(TreeKind kind, std::size_t lod) {
     return static_cast<std::size_t>(kind) * kTreeLodCount + lod;
 }
@@ -58,7 +62,7 @@ void foliage_spray(ModelMeshBuilder& b,
     // Unequal branchlets break the regular diamond outline without adding triangles.
     for (std::size_t i = first; i < vertices.size(); ++i) {
         TreeVertex& v = vertices[i];
-        const float jitter = static_cast<float>(rng.next_u32() >> 16U) * (1.0f / 65536.0f);
+        const float jitter = forest_sample(rng);
         const float sx = 0.90f + 0.10f * jitter;
         const float sy = 0.88f + 0.12f * jitter;
         v.x *= sx;
@@ -196,43 +200,134 @@ TreeMeshes build_tree_meshes() {
     return out;
 }
 
-std::vector<std::uint32_t> build_canopy_texture() {
-    // The highest of several overlapping, unevenly spaced crowns gives the texture its ridges and gaps.
-    // Wrap the crown grid and the finite differences to keep both height and slope continuous.
-    constexpr int kCrowns = 16;
-    constexpr int kSize = kCanopyTextureSize;
-    constexpr int kCell = kSize / kCrowns;
-    struct Crown {
-        float x, y, radius, height;
-    };
-    std::array<Crown, kCrowns * kCrowns> crowns{};
-    core::Pcg32 rng(935, 36);
-    const auto unit = [&rng] { return static_cast<float>(rng.next_u32() >> 16U) * (1.0f / 65536.0f); };
-    for (Crown& crown : crowns) {
-        crown = {0.15f + 0.7f * unit(), 0.15f + 0.7f * unit(), 0.65f + 0.4f * unit(), 0.4f + 0.6f * unit()};
-    }
-
-    std::vector<float> heights(static_cast<std::size_t>(kSize * kSize));
-    const auto at = [&heights](int x, int y) -> float& {
-        return heights[static_cast<std::size_t>(((y + kSize) % kSize) * kSize + (x + kSize) % kSize)];
-    };
-    for (int y = 0; y < kSize; ++y) {
-        for (int x = 0; x < kSize; ++x) {
-            const float px = (static_cast<float>(x) + 0.5f) / kCell;
-            const float py = (static_cast<float>(y) + 0.5f) / kCell;
-            for (int cy = y / kCell - 1; cy <= y / kCell + 1; ++cy) {
-                for (int cx = x / kCell - 1; cx <= x / kCell + 1; ++cx) {
-                    const auto i = ((cy + kCrowns) % kCrowns) * kCrowns + (cx + kCrowns) % kCrowns;
-                    const Crown& crown = crowns[static_cast<std::size_t>(i)];
-                    const float dx = px - (static_cast<float>(cx) + crown.x);
-                    const float dy = py - (static_cast<float>(cy) + crown.y);
-                    const float h =
-                        std::max(1.0f - (dx * dx + dy * dy) / (crown.radius * crown.radius), 0.0f);
-                    at(x, y) = std::max(at(x, y), crown.height * h * h);
+std::vector<std::uint32_t> build_woodland_texture() {
+    // At county scale a real trunk is subpixel. Stamp small stands into a toroidal height
+    // field. Its two profiles share the same trees, so mixed woodland cannot double in
+    // density on the boundary between two vegetation cells.
+    constexpr int size = kWoodlandTextureSize;
+    std::vector<std::uint32_t> texels(static_cast<std::size_t>(size * size));
+    core::Pcg32 rng(935, 137);
+    const auto unit = [&rng] { return forest_sample(rng); };
+    const auto stamp = [&](float cx, float cy, float scale, float lean, float height) {
+        const float width = 8.0f * scale;
+        const float depth = 11.0f * scale;
+        const auto left = static_cast<int>(std::floor(cx - 1.3f * width));
+        const auto right = static_cast<int>(std::ceil(cx + 1.3f * width));
+        const auto top = static_cast<int>(std::floor(cy - depth));
+        const auto bottom = static_cast<int>(std::ceil(cy + depth));
+        for (int y = top; y < bottom; ++y) {
+            const float dy = (static_cast<float>(y) + 0.5f - cy) / depth;
+            const float t = (dy + 1.0f) * 0.5f;
+            if (t <= 0.0f || t >= 1.0f) {
+                continue;
+            }
+            for (int x = left; x < right; ++x) {
+                const float dx = (static_cast<float>(x) + 0.5f - cx) / width + lean * dy;
+                auto& texel =
+                    texels[static_cast<std::size_t>(((y + size) % size) * size + (x + size) % size)];
+                const auto raise = [&](unsigned shift, float z) {
+                    const auto h = static_cast<std::uint32_t>(std::lround(255.0f * height * z));
+                    if (h > ((texel >> shift) & 255U)) {
+                        texel = (texel & ~(255U << shift)) | (h << shift) | (255U << (shift + 16U));
+                    }
+                };
+                // Spruce in three tapering skirts. The raised central spine catches the light.
+                const float ax = std::abs(dx);
+                const float fir = std::max({std::min(t * 1.02f - ax, (0.50f - t) * 3.0f),
+                                            std::min(t * 1.12f - 0.10f - ax, (0.72f - t) * 3.0f),
+                                            std::min(t * 1.08f - 0.17f - ax, (0.91f - t) * 3.0f)});
+                if (fir > 0.0f) {
+                    raise(0U, 0.18f + 0.42f * (1.0f - t) + 0.40f * std::min(1.0f, fir * 2.0f));
+                }
+                // A broad crown with a higher centre and two uneven leafy sprays.
+                const auto dome = [&](float x0, float y0, float radius) {
+                    const float u = (dx - x0) / radius;
+                    const float v = (dy - y0) / (radius * 0.85f);
+                    return 1.0f - u * u - v * v;
+                };
+                const float leaves = std::max({dome(0.0f, -0.22f, 0.76f),
+                                               0.85f * dome(-0.45f, 0.12f, 0.58f),
+                                               0.78f * dome(0.37f, 0.22f, 0.64f)});
+                if (leaves > 0.0f) {
+                    raise(8U, 0.24f + 0.76f * leaves);
                 }
             }
         }
+    };
+    // Small families of trees and open ground between them. No rows tied to a grid.
+    for (int group = 0; group < 224; ++group) {
+        const float x = unit() * size;
+        const float y = unit() * size;
+        const float angle = 6.2831853f * unit();
+        const int count = 3 + static_cast<int>(rng.bounded(5U));
+        for (int tree = 0; tree < count; ++tree) {
+            const float a = angle + static_cast<float>(tree) * 2.39996f + 0.48f * unit();
+            const float r = (9.0f + 6.0f * unit()) * std::sqrt(static_cast<float>(tree));
+            const float scale = 0.64f + 0.56f * unit();
+            const float lean = 0.33f * (unit() - 0.5f);
+            stamp(x + r * std::cos(a), y + r * std::sin(a), scale, lean, 0.67f + 0.33f * unit());
+        }
     }
+    return texels;
+}
+
+std::vector<std::uint32_t> build_canopy_texture() {
+    // The highest of several overlapping, unevenly spaced crowns gives the texture its ridges and gaps.
+    // Wrap the crown grid and the finite differences to keep both height and slope continuous.
+    constexpr int kSize = kCanopyTextureSize;
+    const auto at = [](auto& field, int x, int y) -> decltype(auto) {
+        return field[static_cast<std::size_t>(((y + kSize) % kSize) * kSize + (x + kSize) % kSize)];
+    };
+    // Stamp overlapping branches into a periodic height field. A detached spray, a slender
+    // conifer and a broad hardwood must not all read as the same circular highlight from above.
+    const auto crowns = [&](int count, std::uint64_t stream, bool grove) {
+        const float spacing = static_cast<float>(kSize) / static_cast<float>(count);
+        core::Pcg32 rng(935, stream);
+        const auto unit = [&rng] { return forest_sample(rng); };
+        std::vector<float> field(static_cast<std::size_t>(kSize * kSize));
+        const auto stamp = [&](float cx, float cy, float rx, float ry, float angle, float height) {
+            const float cs = std::cos(angle), sn = std::sin(angle);
+            const float radius = std::max(rx, ry);
+            const auto left = static_cast<int>(std::floor(cx - radius));
+            const auto top = static_cast<int>(std::floor(cy - radius));
+            const auto right = static_cast<int>(std::ceil(cx + radius));
+            const auto bottom = static_cast<int>(std::ceil(cy + radius));
+            for (int y = top; y < bottom; ++y) {
+                for (int x = left; x < right; ++x) {
+                    const float dx = static_cast<float>(x) + 0.5f - cx;
+                    const float dy = static_cast<float>(y) + 0.5f - cy;
+                    const float u = (dx * cs + dy * sn) / rx;
+                    const float v = (dy * cs - dx * sn) / ry;
+                    const float h = std::max(1.0f - u * u - v * v, 0.0f);
+                    auto& z = at(field, x, y);
+                    z = std::max(z, height * h * h);
+                }
+            }
+        };
+        for (int y = 0; y < count; ++y) {
+            for (int x = 0; x < count; ++x) {
+                const float cx = (static_cast<float>(x) + unit()) * spacing;
+                const float cy = (static_cast<float>(y) + unit()) * spacing;
+                const float angle = 6.2831853f * unit();
+                const float radius = spacing * (grove ? 0.66f + 0.18f * unit() : 0.42f + 0.37f * unit());
+                const float height = 0.46f + 0.54f * unit();
+                stamp(cx, cy, radius * (1.12f + 0.46f * unit()), radius, angle, height);
+                // Detached secondary tops naturally leave openings between stands. The broader
+                // low-frequency layer has a bounded slope even across the edges of the tile.
+                for (int lobe = 0; lobe < (grove ? 2 : 3); ++lobe) {
+                    const float a = angle + static_cast<float>(lobe) * 2.0944f + unit();
+                    const float offset = radius * (0.50f + 0.56f * unit());
+                    const float r = radius * (grove ? 0.82f : 0.47f + 0.27f * unit());
+                    const float h = height * (0.48f + 0.37f * unit());
+                    stamp(cx + offset * std::cos(a), cy + offset * std::sin(a), r * 1.24f, r, a, h);
+                }
+            }
+        }
+        return field;
+    };
+    // Two independent streams let the low-frequency groves survive the fine crown mip handoff.
+    const auto heights = crowns(16, 36, false);
+    const auto groups = crowns(4, 86, true);
 
     const auto quantize = [](float x) {
         return static_cast<std::uint32_t>(std::lround(255.0f * std::clamp(x, 0.0f, 1.0f)));
@@ -241,10 +336,10 @@ std::vector<std::uint32_t> build_canopy_texture() {
     texels.reserve(heights.size());
     for (int y = 0; y < kSize; ++y) {
         for (int x = 0; x < kSize; ++x) {
-            const float dx = at(x - 1, y) - at(x + 1, y);
-            const float dy = at(x, y - 1) - at(x, y + 1);
-            texels.push_back(quantize(0.5f + dx) | (quantize(0.5f + dy) << 8U) | (quantize(at(x, y)) << 16U) |
-                             0xFF000000U);
+            const float dx = at(heights, x - 1, y) - at(heights, x + 1, y);
+            const float dy = at(heights, x, y - 1) - at(heights, x, y + 1);
+            texels.push_back(quantize(0.5f + dx) | (quantize(0.5f + dy) << 8U) |
+                             (quantize(at(heights, x, y)) << 16U) | (quantize(at(groups, x, y)) << 24U));
         }
     }
     return texels;

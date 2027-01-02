@@ -38,6 +38,12 @@ using namespace d3d11;
 
 constexpr const char* kTerrainShaderFile = "terrain.hlsl";
 constexpr std::size_t kMaxNodes = 4096;
+// terrain.hlsl stores two ranks per word and one prefix counter per mesh in each 8x8 group.
+static_assert(kTreeDrawCount == 9 && kMaxForestTiles <= 256);
+constexpr UINT kTreeGroupsPerTileEdge = (kForestSlotsPerTile + 7U) / 8U;
+constexpr UINT kTreeWorkWords = static_cast<UINT>(kMaxForestTiles) * kTreeGroupsPerTileEdge *
+                                kTreeGroupsPerTileEdge * (32U + static_cast<UINT>(kTreeDrawCount));
+constexpr UINT kTreeWorkBytes = kTreeWorkWords * static_cast<UINT>(sizeof(std::uint32_t));
 constexpr std::size_t kMaxLevels = 16;
 constexpr std::uint32_t kPaletteWidth = 256;
 constexpr UINT kTerrainSrvCount = 7;  // t0..t6 of terrain.hlsl
@@ -50,7 +56,8 @@ constexpr UINT kGroundMaterialSlot = 15;
 constexpr UINT kGroundPagesSlot = 16;
 constexpr UINT kGroundAtlasSlot = 17;
 constexpr UINT kDeskSlot = 18;
-constexpr UINT kMapSrvCount = kDeskSlot + 1;
+constexpr UINT kWoodlandSlot = 19;
+constexpr UINT kMapSrvCount = kWoodlandSlot + 1;
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -67,7 +74,7 @@ struct FrameCB {
     float haze_color[4];   // rgb = colour of the haze
     float style_info[4];   // x = winter palette, y = grading strength, z = vignette, w = painted borders
     float view_info[4];    // x, y = target size in pixels, z, w = their reciprocals
-    float season_info[4];  // x = autumn tint, y = capture depth of field strength
+    float season_info[4];  // x = autumn tint, y = capture DOF, z = cloud height, w = layer fade
     float paint_info[4];   // x = painterly strength, y, z = wind direction (unit, x east, y south), w = focus
                            // distance
     float farm_info[4];    // x = farmland strips strength
@@ -119,11 +126,13 @@ struct ForestPlacementKey {
 // Must match SettlementConstants in terrain.hlsl (E5-A11).
 struct SettlementCB {
     float frustum[6][4];
-    float info[4];                         // x = site count, y = pixels per texel at distance 1, z = strength
-    float lod[4];                          // xy = model fade/LOD pixels, zw = shadow fade/full pixels
-    float heights[kBuildingKindCount][4];  // x = height, y/z = close mesh and its minimum pixel height
-    float marker[mapdata::kSettlementRankCount][4];  // x = marker pixels, y = least texel pixels
-    float regions[kSettlementDrawCount][4];          // x = first instance, y = capacity
+    float info[4];   // x = site count, y = pixels per texel at distance 1, z = strength
+    float lod[4];    // xy = model fade/LOD pixels, zw = shadow fade/full pixels
+    float house[4];  // xy = projected roof fade start/width, zw = settlement rank bounds
+    float heights[kBuildingKindCount][4];  // x = height, yz = close mesh/threshold, w = residential model
+    float marker[mapdata::kSettlementRankCount]
+                [4];                         // x = marker pixels, y = least texel pixels, z = skyline cap
+    float regions[kSettlementDrawCount][4];  // x = first instance, y = capacity
 };
 static_assert(sizeof(SettlementCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -486,6 +495,11 @@ public:
             constexpr float kCloudTexelsPerSecond = 4.0f;
             cb.motion_info[2] = std::clamp(frame.style.clouds, 0.0f, 1.0f);
             cb.motion_info[3] = frame.time_s * kCloudTexelsPerSecond;
+            // World-space height clears the entire relief. Flying below the layer leaves
+            // only its moving shadows, so the player never zooms through a sheet of fog.
+            const float layer = geometry_.relief * (1.0f - cb.map_info[3]) + 8.0f;
+            cb.season_info[2] = layer;
+            cb.season_info[3] = smoothstep(36.0f, 138.0f, frame.eye.z - layer);
         }
         cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
@@ -577,6 +591,7 @@ public:
                                                         vegetation_srv_.Get()};
         const bool canopy = cb.forest_uv[3] > 0.0f;
         srvs[kCanopySrvSlot] = canopy ? canopy_srv_.Get() : nullptr;
+        srvs[kWoodlandSlot] = canopy ? woodland_srv_.Get() : nullptr;
         srvs[kGroundMaterialSlot] = ground_material_srv_.Get();
         srvs[kGroundPagesSlot] = ground_pages_srv_.Get();
         srvs[kGroundAtlasSlot] = ground_atlas_srv_.Get();
@@ -637,8 +652,9 @@ public:
         if (puffs_.ready() && (frame.style.smoke > 0.0f || frame.style.mist > 0.0f)) {
             draw_puffs(frame, frustum, visible_sites, ctx, srvs);
         }
-        if (cb.weather_strength > 0.0f) {
-            draw_precipitation(ctx, precipitation.instance_count());
+        const bool draw_clouds = cb.motion_info[2] > 0.0f && cb.season_info[3] > 0.0f;
+        if (draw_clouds || cb.weather_strength > 0.0f) {
+            draw_weather(ctx, draw_clouds, cb.weather_strength > 0.0f ? precipitation.instance_count() : 0u);
         }
 
         // Leave no terrain resources bound (the quad pass and later passes expect a clean slate).
@@ -688,6 +704,8 @@ private:
         ComPtr<ID3D11InputLayout> layout;
         ComPtr<ID3D11VertexShader> sky_vs;
         ComPtr<ID3D11PixelShader> sky_ps;
+        ComPtr<ID3D11VertexShader> cloud_vs;
+        ComPtr<ID3D11PixelShader> cloud_ps;
         ComPtr<ID3D11VertexShader> river_vs;
         ComPtr<ID3D11PixelShader> river_ps;
         ComPtr<ID3D11InputLayout> river_layout;
@@ -703,6 +721,8 @@ private:
         ComPtr<ID3D11PixelShader> road_traffic_ps;
         ComPtr<ID3D11InputLayout> road_traffic_layout;
         ComPtr<ID3D11ComputeShader> tree_cs;
+        ComPtr<ID3D11ComputeShader> tree_prefix_cs;
+        ComPtr<ID3D11ComputeShader> tree_scatter_cs;
         ComPtr<ID3D11VertexShader> tree_vs;
         ComPtr<ID3D11PixelShader> tree_ps;
         ComPtr<ID3D11InputLayout> tree_layout;
@@ -824,6 +844,19 @@ private:
             return r;
         }
 
+        const auto woodland = build_woodland_texture();
+        if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                 woodland.data(),
+                                                 4,
+                                                 woodland_srv_,
+                                                 "woodland texture creation failed",
+                                                 kWoodlandTextureSize,
+                                                 kWoodlandTextureSize,
+                                                 true);
+            !r) {
+            return r;
+        }
+
         const TreeMeshes meshes = build_tree_meshes();
         const auto capacities = tree_mesh_capacities(desc_.lock_scenery);
         InstancedModels::Desc models;
@@ -836,6 +869,25 @@ private:
         models.name = "trees";
         if (auto r = trees_.create(shared_.device.Get(), models); !r) {
             return r;
+        }
+        D3D11_BUFFER_DESC work{};
+        work.ByteWidth = kTreeWorkBytes;
+        work.Usage = D3D11_USAGE_DEFAULT;
+        work.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+        work.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+        work.StructureByteStride = sizeof(std::uint32_t);
+        if (const HRESULT result = shared_.device->CreateBuffer(&work, nullptr, &tree_work_);
+            FAILED(result)) {
+            return core::Result<void>::err(make_error(70, "tree compaction buffer creation failed", result));
+        }
+        D3D11_UNORDERED_ACCESS_VIEW_DESC work_view{};
+        work_view.Format = DXGI_FORMAT_UNKNOWN;
+        work_view.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+        work_view.Buffer.NumElements = kTreeWorkWords;
+        if (const HRESULT result =
+                shared_.device->CreateUnorderedAccessView(tree_work_.Get(), &work_view, &tree_work_uav_);
+            FAILED(result)) {
+            return core::Result<void>::err(make_error(70, "tree compaction view creation failed", result));
         }
         const D3D11_DRAW_INSTANCED_INDIRECT_ARGS quad{6, 0, 0, 0};
         D3D11_BUFFER_DESC args{};
@@ -861,7 +913,8 @@ private:
                      tex.width,
                      tex.height,
                      meshes.vertices.size(),
-                     static_cast<double>(tex.texels.size() * 4U + trees_.byte_size()) / (1024.0 * 1024.0));
+                     static_cast<double>(tex.texels.size() * 4U + trees_.byte_size() + kTreeWorkBytes) /
+                         (1024.0 * 1024.0));
         return core::Result<void>::ok();
     }
 
@@ -924,7 +977,11 @@ private:
             return false;
         }
         trees_.reset(ctx);
-        const UINT groups = (kForestSlotsPerTile + 7U) / 8U;
+        const UINT groups = kTreeGroupsPerTileEdge;
+        ID3D11UnorderedAccessView* work = tree_work_uav_.Get();
+        // place() binds and clears only u0/u1, leaving this scratch bound for all three passes.
+        ctx->CSSetUnorderedAccessViews(2, 1, &work, nullptr);
+        // D3D11 orders these UAV accesses between dispatches; no CPU synchronization is needed.
         place(ctx,
               shaders_.tree_cs.Get(),
               forest_cb_.Get(),
@@ -935,6 +992,28 @@ private:
               groups,
               groups,
               static_cast<UINT>(forest_tiles_.size()));
+        place(ctx,
+              shaders_.tree_prefix_cs.Get(),
+              forest_cb_.Get(),
+              3,
+              terrain_srvs,
+              nullptr,
+              trees_,
+              static_cast<UINT>(kTreeDrawCount),
+              1,
+              1);
+        place(ctx,
+              shaders_.tree_scatter_cs.Get(),
+              forest_cb_.Get(),
+              3,
+              terrain_srvs,
+              nullptr,
+              trees_,
+              groups,
+              groups,
+              static_cast<UINT>(forest_tiles_.size()));
+        ID3D11UnorderedAccessView* no_work = nullptr;
+        ctx->CSSetUnorderedAccessViews(2, 1, &no_work, nullptr);
         return true;
     }
 
@@ -942,8 +1021,8 @@ private:
                      const Frustum& frustum,
                      ID3D11DeviceContext* ctx,
                      ID3D11ShaderResourceView* const* terrain_srvs) {
-        // Atomic append gives no ordering guarantee for coincident crowns or overlapping shadows.
-        // Keep the exact GPU instance order while placement is unchanged, and still animate every draw.
+        // Stable compaction preserves instance order after returning to a camera position.
+        // Cache unchanged placement while still animating every draw.
         const ForestPlacementKey key{
             std::to_array(frame.view_proj),
             std::to_array(frame.scenery_anchor),
@@ -1291,8 +1370,13 @@ private:
         sc.lod[1] = kBuildingLodPixels;
         sc.lod[2] = 8.0f;
         sc.lod[3] = 18.0f;
+        sc.house[0] = kHouseFadeStart;
+        sc.house[1] = kHouseFadeWidth;
+        sc.house[2] = static_cast<float>(mapdata::SettlementRank::Village);
+        sc.house[3] = static_cast<float>(mapdata::SettlementRank::Capital);
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
             sc.heights[k][0] = kBuildingHeights[k];
+            sc.heights[k][3] = settlement_house_model(static_cast<BuildingKind>(k)) ? 1.0f : 0.0f;
             if (!desc_.city_silhouette) {
                 const auto detail = building_detail(static_cast<BuildingKind>(k));
                 sc.heights[k][1] = static_cast<float>(detail.mesh);
@@ -1302,6 +1386,7 @@ private:
         for (std::size_t r = 0; r < mapdata::kSettlementRankCount; ++r) {
             sc.marker[r][0] = kMarkerPixels[r];
             sc.marker[r][1] = kMarkerMinTexelPixels[r];
+            sc.marker[r][2] = marker_height_limit(static_cast<mapdata::SettlementRank>(r));
         }
         const std::span<const std::uint32_t> offsets = buildings_.offsets();
         for (std::size_t m = 0; m < offsets.size(); ++m) {
@@ -1476,15 +1561,22 @@ private:
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
-    void draw_precipitation(ID3D11DeviceContext* ctx, UINT instance_count) {
+    void draw_weather(ID3D11DeviceContext* ctx, bool clouds, UINT instance_count) {
         const float blend_factor[4] = {0, 0, 0, 0};
         ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
         ctx->IASetInputLayout(nullptr);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-        ctx->VSSetShader(shaders_.precipitation_vs.Get(), nullptr, 0);
-        ctx->PSSetShader(shaders_.precipitation_ps.Get(), nullptr, 0);
-        ctx->DrawInstanced(4, instance_count, 0, 0);
+        if (clouds) {
+            ctx->VSSetShader(shaders_.cloud_vs.Get(), nullptr, 0);
+            ctx->PSSetShader(shaders_.cloud_ps.Get(), nullptr, 0);
+            ctx->Draw(4, 0);
+        }
+        if (instance_count > 0) {
+            ctx->VSSetShader(shaders_.precipitation_vs.Get(), nullptr, 0);
+            ctx->PSSetShader(shaders_.precipitation_ps.Get(), nullptr, 0);
+            ctx->DrawInstanced(4, instance_count, 0, 0);
+        }
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
@@ -1853,27 +1945,9 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(53, "terrain pixel shader creation failed", hr));
         }
-        auto sky_vs_blob = compile_hlsl(source.value(), kTerrainShaderFile, "vs_sky", "vs_5_0");
-        if (!sky_vs_blob) {
-            return core::Result<void>::err(sky_vs_blob.error());
-        }
-        auto sky_ps_blob = compile_hlsl(source.value(), kTerrainShaderFile, "ps_sky", "ps_5_0");
-        if (!sky_ps_blob) {
-            return core::Result<void>::err(sky_ps_blob.error());
-        }
-        hr = shared_.device->CreateVertexShader(sky_vs_blob.value()->GetBufferPointer(),
-                                                sky_vs_blob.value()->GetBufferSize(),
-                                                nullptr,
-                                                &next.sky_vs);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(56, "sky vertex shader creation failed", hr));
-        }
-        hr = shared_.device->CreatePixelShader(sky_ps_blob.value()->GetBufferPointer(),
-                                               sky_ps_blob.value()->GetBufferSize(),
-                                               nullptr,
-                                               &next.sky_ps);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(57, "sky pixel shader creation failed", hr));
+        auto sky = build_shader_pair(source.value(), "vs_sky", "ps_sky", 56, next.sky_vs, next.sky_ps);
+        if (!sky) {
+            return sky;
         }
         auto river_vs_blob = compile_hlsl(source.value(), kTerrainShaderFile, "vs_river", "vs_5_0");
         if (!river_vs_blob) {
@@ -1954,6 +2028,16 @@ private:
                                              next.tree_vs,
                                              next.tree_ps,
                                              next.tree_layout);
+                !r) {
+                return r;
+            }
+            if (auto r =
+                    build_model_compute_shader(source.value(), "cs_tree_prefix", 71, next.tree_prefix_cs);
+                !r) {
+                return r;
+            }
+            if (auto r =
+                    build_model_compute_shader(source.value(), "cs_tree_scatter", 71, next.tree_scatter_cs);
                 !r) {
                 return r;
             }
@@ -2095,32 +2179,54 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(54, "terrain input layout creation failed", hr));
         }
-        auto precipitation_vs =
-            compile_hlsl(source.value(), kTerrainShaderFile, "vs_precipitation", "vs_5_0");
-        if (!precipitation_vs) {
-            return core::Result<void>::err(precipitation_vs.error());
+        auto weather = build_shader_pair(
+            source.value(), "vs_cloud_layer", "ps_cloud_layer", 107, next.cloud_vs, next.cloud_ps);
+        if (!weather) {
+            return weather;
         }
-        auto precipitation_ps =
-            compile_hlsl(source.value(), kTerrainShaderFile, "ps_precipitation", "ps_5_0");
-        if (!precipitation_ps) {
-            return core::Result<void>::err(precipitation_ps.error());
-        }
-        hr = shared_.device->CreateVertexShader(precipitation_vs.value()->GetBufferPointer(),
-                                                precipitation_vs.value()->GetBufferSize(),
-                                                nullptr,
-                                                &next.precipitation_vs);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(85, "precipitation vertex shader creation failed", hr));
-        }
-        hr = shared_.device->CreatePixelShader(precipitation_ps.value()->GetBufferPointer(),
-                                               precipitation_ps.value()->GetBufferSize(),
-                                               nullptr,
-                                               &next.precipitation_ps);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(86, "precipitation pixel shader creation failed", hr));
+        weather = build_shader_pair(source.value(),
+                                    "vs_precipitation",
+                                    "ps_precipitation",
+                                    85,
+                                    next.precipitation_vs,
+                                    next.precipitation_ps);
+        if (!weather) {
+            return weather;
         }
         shaders_ = std::move(next);
         forest_placement_.reset();
+        return core::Result<void>::ok();
+    }
+
+    // Only the mesh path needs the vertex blob to create an input layout.
+    [[nodiscard]] core::Result<void> build_shader_pair(const std::string& source,
+                                                       const char* vs_entry,
+                                                       const char* ps_entry,
+                                                       int error_base,
+                                                       ComPtr<ID3D11VertexShader>& vs,
+                                                       ComPtr<ID3D11PixelShader>& ps,
+                                                       ComPtr<ID3DBlob>* vertex_code = nullptr) {
+        auto vs_blob = compile_hlsl(source, kTerrainShaderFile, vs_entry, "vs_5_0");
+        if (!vs_blob) {
+            return core::Result<void>::err(vs_blob.error());
+        }
+        auto ps_blob = compile_hlsl(source, kTerrainShaderFile, ps_entry, "ps_5_0");
+        if (!ps_blob) {
+            return core::Result<void>::err(ps_blob.error());
+        }
+        HRESULT hr = shared_.device->CreateVertexShader(
+            vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), nullptr, &vs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(error_base, "vertex shader creation failed", hr));
+        }
+        hr = shared_.device->CreatePixelShader(
+            ps_blob.value()->GetBufferPointer(), ps_blob.value()->GetBufferSize(), nullptr, &ps);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(error_base + 1, "pixel shader creation failed", hr));
+        }
+        if (vertex_code != nullptr) {
+            *vertex_code = std::move(vs_blob.value());
+        }
         return core::Result<void>::ok();
     }
 
@@ -2135,18 +2241,28 @@ private:
                                                          ComPtr<ID3D11VertexShader>& vs,
                                                          ComPtr<ID3D11PixelShader>& ps,
                                                          ComPtr<ID3D11InputLayout>& layout) {
-        auto cs_blob = compile_hlsl(source, kTerrainShaderFile, cs_entry, "cs_5_0");
+        if (auto r = build_model_compute_shader(source, cs_entry, error_base, cs); !r) {
+            return r;
+        }
+        return build_model_draw_shaders(
+            source, vs_entry, ps_entry, error_base + 1, InstancedModels::input_layout(), vs, ps, layout);
+    }
+
+    [[nodiscard]] core::Result<void> build_model_compute_shader(const std::string& source,
+                                                                const char* entry,
+                                                                int error_code,
+                                                                ComPtr<ID3D11ComputeShader>& shader) {
+        auto cs_blob = compile_hlsl(source, kTerrainShaderFile, entry, "cs_5_0");
         if (!cs_blob) {
             return core::Result<void>::err(cs_blob.error());
         }
         const HRESULT hr = shared_.device->CreateComputeShader(
-            cs_blob.value()->GetBufferPointer(), cs_blob.value()->GetBufferSize(), nullptr, &cs);
+            cs_blob.value()->GetBufferPointer(), cs_blob.value()->GetBufferSize(), nullptr, &shader);
         if (FAILED(hr)) {
             return core::Result<void>::err(
-                make_error(error_base, "model placement shader creation failed", hr));
+                make_error(error_code, "model placement shader creation failed", hr));
         }
-        return build_model_draw_shaders(
-            source, vs_entry, ps_entry, error_base + 1, InstancedModels::input_layout(), vs, ps, layout);
+        return core::Result<void>::ok();
     }
 
     [[nodiscard]] core::Result<void>
@@ -2158,30 +2274,16 @@ private:
                              ComPtr<ID3D11VertexShader>& vs,
                              ComPtr<ID3D11PixelShader>& ps,
                              ComPtr<ID3D11InputLayout>& layout) {
-        auto vs_blob = compile_hlsl(source, kTerrainShaderFile, vs_entry, "vs_5_0");
-        if (!vs_blob) {
-            return core::Result<void>::err(vs_blob.error());
+        ComPtr<ID3DBlob> code;
+        auto pair = build_shader_pair(source, vs_entry, ps_entry, error_base, vs, ps, &code);
+        if (!pair) {
+            return pair;
         }
-        auto ps_blob = compile_hlsl(source, kTerrainShaderFile, ps_entry, "ps_5_0");
-        if (!ps_blob) {
-            return core::Result<void>::err(ps_blob.error());
-        }
-        HRESULT hr = shared_.device->CreateVertexShader(
-            vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), nullptr, &vs);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(error_base, "model vertex shader creation failed", hr));
-        }
-        hr = shared_.device->CreatePixelShader(
-            ps_blob.value()->GetBufferPointer(), ps_blob.value()->GetBufferSize(), nullptr, &ps);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(
-                make_error(error_base + 1, "model pixel shader creation failed", hr));
-        }
-        hr = shared_.device->CreateInputLayout(elements.data(),
-                                               static_cast<UINT>(elements.size()),
-                                               vs_blob.value()->GetBufferPointer(),
-                                               vs_blob.value()->GetBufferSize(),
-                                               &layout);
+        const HRESULT hr = shared_.device->CreateInputLayout(elements.data(),
+                                                             static_cast<UINT>(elements.size()),
+                                                             code->GetBufferPointer(),
+                                                             code->GetBufferSize(),
+                                                             &layout);
         if (FAILED(hr)) {
             return core::Result<void>::err(
                 make_error(error_base + 2, "model input layout creation failed", hr));
@@ -2230,6 +2332,7 @@ private:
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     ComPtr<ID3D11ShaderResourceView> canopy_srv_;
+    ComPtr<ID3D11ShaderResourceView> woodland_srv_;
     ComPtr<ID3D11SamplerState> detail_sampler_;
     ComPtr<ID3D11ShaderResourceView> ground_material_srv_;
     ComPtr<ID3D11ShaderResourceView> ground_pages_srv_;
@@ -2240,6 +2343,8 @@ private:
     InstancedModels trees_;
     std::optional<ForestPlacementKey> forest_placement_;
     ComPtr<ID3D11Buffer> forest_cb_;
+    ComPtr<ID3D11Buffer> tree_work_;
+    ComPtr<ID3D11UnorderedAccessView> tree_work_uav_;
     ComPtr<ID3D11Texture2D> vegetation_updates_;
     std::vector<DatedForestRow> dated_rows_;
     std::size_t active_rows_ = 0;

@@ -213,7 +213,17 @@ dated_forest_rows(ForestTexture& texture, std::span<const SettlementLayout::Date
 
 // Look on screen [предл.]: sizes for the screen like the trees, not for life (a texel is about a kilometre).
 inline constexpr float kOutskirtsLookHeight = 6.0f;
-inline constexpr float kBuildingFadePixels = 3.0f;  ///< Buildings are gone where they would be this high.
+inline constexpr float kBuildingFadePixels = 3.0f;  ///< Default lower limit on projected building height.
+/// Pass the same roof and silhouette cutovers to the GPU placement and its CPU reference.
+inline constexpr float kHouseFadeStart = 0.30f * kBuildingFadePixels;
+inline constexpr float kHouseFadeWidth = 0.40f * kBuildingFadePixels;
+[[nodiscard]] constexpr bool settlement_house_model(BuildingKind kind) noexcept {
+    return kind == BuildingKind::Izba || kind == BuildingKind::RaisedIzba;
+}
+/// A tall spire must not retire the city's silhouette before the roofs emerge. Zero keeps the skyline.
+[[nodiscard]] constexpr float marker_height_limit(mapdata::SettlementRank rank) noexcept {
+    return rank == mapdata::SettlementRank::Town || rank == mapdata::SettlementRank::Capital ? 2.0f : 0.0f;
+}
 inline constexpr float kBuildingLodPixels = 16.0f;  ///< Below this height the simple model is drawn.
 /// Height of the marker on screen by mapdata::SettlementRank (a village has none).
 inline constexpr std::array<float, mapdata::kSettlementRankCount> kMarkerPixels = {

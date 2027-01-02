@@ -1505,7 +1505,13 @@ SiteLook site_look(const BuildingSite& site,
         return look;
     }
     const float texel_px = pixels_per_unit_at_1 / distance;  // pixels of one texel at that distance
-    const auto shown = [](float px) {
+    const auto shown = [](float px, bool settlement_house = false) {
+        if (settlement_house) {
+            // Retain the already validated street footprint. Only the disappearance
+            // curve changes: roofs of every settlement precede the close architectural LOD.
+            const float t = std::clamp((px - kHouseFadeStart) / kHouseFadeWidth, 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
+        }
         return std::clamp((px - kBuildingFadePixels) / (0.5f * kBuildingFadePixels), 0.0f, 1.0f);
     };
     if (site.kind >= kMarkerKind - 0.5f) {
@@ -1516,7 +1522,9 @@ SiteLook site_look(const BuildingSite& site,
         const float cutoff = kMarkerMinTexelPixels[rank];
         const float far =
             cutoff <= 0.0f ? 1.0f : std::clamp((texel_px - cutoff) / (0.5f * cutoff), 0.0f, 1.0f);
-        const float k = (1.0f - shown(site.length * texel_px)) * far;
+        const float limit = marker_height_limit(static_cast<mapdata::SettlementRank>(rank));
+        const float reference_height = limit > 0.0f ? std::min(site.length, limit) : site.length;
+        const float k = (1.0f - shown(reference_height * texel_px)) * far;
         if (k > 0.0f) {
             look.scale = kMarkerPixels[rank] / texel_px * k;
             look.mesh = kMarkerMesh;
@@ -1528,7 +1536,10 @@ SiteLook site_look(const BuildingSite& site,
                                   ? kOutskirtsLookHeight
                                   : kBuildingHeights[kind];
     const float px = look_height * site.size * texel_px;
-    look.scale = shown(px);
+    const bool settlement_house = settlement_house_model(static_cast<BuildingKind>(kind)) &&
+                                  site.rank >= static_cast<float>(mapdata::SettlementRank::Village) &&
+                                  site.rank <= static_cast<float>(mapdata::SettlementRank::Capital);
+    look.scale = shown(px, settlement_house);
     const BuildingDetail detail =
         include_detail ? building_detail(static_cast<BuildingKind>(kind)) : BuildingDetail{};
     look.mesh = detail.mesh != 0 && px >= detail.min_pixels
