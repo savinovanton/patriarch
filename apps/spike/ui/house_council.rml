@@ -50,7 +50,7 @@
             </div>
             <div id="house-members" class="house-list">
                 <button class="house-member" data-for="row, i : members"
-                        data-attr-id="'house-member-' + i" data-event-click="open_member(i)"
+                        data-attr-id="'house-member-' + i" data-ui-sound="paper" data-event-click="open_member(i)"
                         data-class-house-spaced="i &gt; 0">
                     <div class="house-monogram">{{ row.initials }}</div>
                     <div class="house-member-name house-ellipsis">{{ row.name }}</div>

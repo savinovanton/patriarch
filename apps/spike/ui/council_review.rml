@@ -89,7 +89,7 @@
         <button id="council-review-cancel" class="btn" data-class-is-disabled="busy"
                 data-event-click="act('close')"><span id="council-review-cancel-text">{{ cancel_label }}</span></button>
         <button id="council-review-confirm" class="btn btn-primary" data-class-is-disabled="!can_confirm"
-                data-event-click="act('confirm')">
+                data-ui-sound="confirm" data-event-click="act('confirm')">
             <span data-if="!busy">{{ confirm_label }}</span><span data-if="busy">{{ pending_label }}</span>
         </button>
     </div>

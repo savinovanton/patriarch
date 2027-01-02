@@ -113,7 +113,7 @@
         <button id="relation-review-cancel" class="btn" data-class-is-disabled="busy"
                 data-class-final="committed" data-event-click="act('close')"><span>{{ cancel }}</span></button>
         <button id="relation-review-confirm" class="btn btn-primary" data-if="!committed"
-                data-class-is-disabled="!can_confirm" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+                data-class-is-disabled="!can_confirm" data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
     </div>
 </body>
 </rml>

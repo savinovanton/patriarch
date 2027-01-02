@@ -58,7 +58,7 @@
     <div id="warning" data-if="warning != ''">{{ warning }}</div>
     <div id="footer-rule"></div>
     <button id="confirm" class="btn btn-primary" data-if="page == 'siege' || page == 'front' || follow"
-            data-class-is-disabled="!actionable" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+            data-class-is-disabled="!actionable" data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
     <button id="back" class="btn" data-event-click="act('back')"><span>{{ back }}</span></button>
     <button id="close" class="btn dispatch-close" data-attr-title="close" data-event-click="act('close')"><span>×</span></button>
 

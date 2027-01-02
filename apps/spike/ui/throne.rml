@@ -180,7 +180,7 @@
                 data-attr-aria-disabled="busy" data-event-click="act('back')"><span>{{ cancel_label }}</span></button>
         <button id="throne-confirm" class="btn btn-action throne-footer throne-submit"
                 data-class-is-disabled="!can_confirm" data-attr-aria-disabled="!can_confirm"
-                data-event-click="act('confirm')"><span>{{ confirm_label }}</span></button>
+                data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ confirm_label }}</span></button>
     </div>
 </div>
 </body>

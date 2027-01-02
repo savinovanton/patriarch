@@ -79,7 +79,7 @@
         <button id="goal-cancel" class="btn goal-back" data-event-click="act('back')"><span id="goal-cancel-text">{{ cancel_label }}</span></button>
         <button id="goal-confirm" class="btn btn-action goal-submit" data-if="page == 'change'"
                 data-class-is-disabled="!can_confirm || busy"
-                data-attr-aria-disabled="!can_confirm || busy" data-event-click="act('confirm')"><span id="goal-confirm-text">{{ confirm_label }}</span></button>
+                data-attr-aria-disabled="!can_confirm || busy" data-ui-sound="confirm" data-event-click="act('confirm')"><span id="goal-confirm-text">{{ confirm_label }}</span></button>
     </div>
 </div>
 </body>

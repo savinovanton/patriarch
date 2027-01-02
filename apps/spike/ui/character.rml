@@ -203,7 +203,7 @@
         </div>
         <div class="t t14" id="education-warning" data-if="course_warning != ''">{{ course_warning }}</div>
         <button class="btn" id="education-cancel" data-event-click="choose('cancel')"><span>{{ t.edu_cancel }}</span></button>
-        <button class="btn btn-primary" id="education-apply" data-attrif-disabled="!can_apply" data-class-is-disabled="!can_apply" data-event-click="choose('apply')"><span>{{ t.edu_apply }}</span></button>
+        <button class="btn btn-primary" id="education-apply" data-attrif-disabled="!can_apply" data-class-is-disabled="!can_apply" data-ui-sound="confirm" data-event-click="choose('apply')"><span>{{ t.edu_apply }}</span></button>
     </div>
     <button class="btn" id="memorial-tree" data-if="archived" data-event-click="command('tree')"><span>{{ t.cmd_tree }}</span></button>
     <div id="side" data-if="!editing &amp;&amp; !archived &amp;&amp; tab != 'relations'">

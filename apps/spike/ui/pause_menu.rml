@@ -91,7 +91,7 @@
             <span data-if="toast_body != ''">{{ toast_body }}</span>
         </div>
         <button id="save-back" class="btn cancel" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.menu.button.back') }}</span></button>
-        <button id="submit" class="btn btn-primary submit" data-class-is-disabled="busy || status == 'blank'" data-event-click="act('submit')"><span>{{ submit_label }}</span></button>
+        <button id="submit" class="btn btn-primary submit" data-class-is-disabled="busy || status == 'blank'" data-ui-sound="confirm" data-event-click="act('submit')"><span>{{ submit_label }}</span></button>
     </div>
 
     <!-- 22. Confirm a manual overwrite only after showing both dates. -->
@@ -108,7 +108,7 @@
             <div class="notice-body">{{ rev | pause_tr('ui.pause.others') }}</div>
         </div>
         <button id="overwrite-back" class="btn cancel" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.menu.world.cancel') }}</span></button>
-        <button id="confirm" class="btn btn-primary submit" data-event-click="act('confirm')"><span>{{ rev | pause_tr('ui.pause.confirm') }}</span></button>
+        <button id="confirm" class="btn btn-primary submit" data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ rev | pause_tr('ui.pause.confirm') }}</span></button>
     </div>
 
     <!-- 23. The two destinations use different labels for the destructive action. -->

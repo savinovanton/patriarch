@@ -1966,16 +1966,25 @@ int main(int argc, char** argv) {
     };
     const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {},
                                      const std::shared_ptr<const pat::sim::World>& before_orders = {}) {
-        if (decision_sent || !runner || reviewing_order() != static_cast<bool>(before_orders)) {
+        const auto reject = [&] {
+            if (ui) {
+                ui->set_activation_feedback(std::nullopt);
+            }
             return false;
+        };
+        if (decision_sent || !runner || reviewing_order() != static_cast<bool>(before_orders)) {
+            return reject();
         }
         auto future = before_orders ? runner->submit_reviewed_decision(command, before_orders)
                                     : runner->submit_decision(command);
         if (!future.valid()) {
-            return false;
+            return reject();
         }
         // Block save/restore until the exact command has crossed a simulation boundary.
         decision_sent.emplace(PendingDecision{std::move(future), std::move(done)});
+        if (ui) {
+            ui->notify_activation(UiContext::Activation::Confirm);
+        }
         return true;
     };
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
@@ -1984,12 +1993,12 @@ int main(int argc, char** argv) {
 #endif
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
     std::unique_ptr<MenuMusic> menu_music;
-    bool menu_music_visible = false;
     const auto menu_music_volume = [&window](const pat::ui::SettingsModel& volume) {
         return MenuMusic::Volume{volume.master_volume,
                                  volume.music_volume,
                                  volume.mute_unfocused,
-                                 window.has_input_focus()};
+                                 window.has_input_focus(),
+                                 volume.interface_volume};
     };
     std::int64_t menu_quit_deadline_ns = 0;
     std::unique_ptr<pat::game::MenuRestore> menu_restore;
@@ -1998,6 +2007,11 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::game::LoadResult> prepared_save;
     std::unique_ptr<pat::ui::MenuWindow> menu;            // likewise: the start menu (--menu), UI-D12
     std::unique_ptr<pat::spike::PauseSession> pause_session;
+    const auto play_interface_sound = [&](UiContext::Activation activation) {
+        if (ui) {
+            ui->notify_activation(activation);
+        }
+    };
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
     std::unique_ptr<pat::ui::MapOverlays> overlays;  // likewise: season badge, realm caption, plate, minimap
     std::string succession_region;
@@ -2489,6 +2503,24 @@ int main(int argc, char** argv) {
             return 1;
         }
         ui = std::move(ui_result).value();
+        ui->set_activation_handler([&](UiContext::Activation activation) {
+            if (!menu_music) {
+                return;
+            }
+            // Read after the action: Apply/Cancel and live slider previews affect this cue too.
+            const auto& volume = menu && menu->visible() ? menu->pending_settings() : settings_file.model;
+            menu_music->set_volume(menu_music_volume(volume));
+            MenuMusic::Sound sound = MenuMusic::Sound::Click;
+            switch (activation) {
+                case UiContext::Activation::Click: sound = MenuMusic::Sound::Click; break;
+                case UiContext::Activation::Paper: sound = MenuMusic::Sound::Paper; break;
+                case UiContext::Activation::Confirm: sound = MenuMusic::Sound::Confirm; break;
+                case UiContext::Activation::Pause: sound = MenuMusic::Sound::Pause; break;
+                case UiContext::Activation::Resume: sound = MenuMusic::Sound::Resume; break;
+                case UiContext::Activation::Speed: sound = MenuMusic::Sound::Speed; break;
+            }
+            menu_music->play(sound);
+        });
         // The theme "Rodovaya kantselyariya": stylesheets use tokens of data/ui/theme.pd (docs/dev/ui-design.md).
         auto theme = pat::ui::load_theme(opt.data_root / "ui" / "theme.pd");
         if (!theme) {
@@ -2638,8 +2670,9 @@ int main(int argc, char** argv) {
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
                                       &reviewing_order, &agenda_open, &refresh_agenda, &open_court, &open_player_journal,
-                                      &open_army, &before_campaign_sheet](const std::string& key) {
+                                      &open_army, &before_campaign_sheet, &ui, &play_interface_sound](const std::string& key) {
                     if (before_campaign_sheet || decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
+                        ui->set_activation_feedback(std::nullopt);
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2664,16 +2697,24 @@ int main(int argc, char** argv) {
                     } else if (key == "dynasty") {
                         show_family({});
                     }
+                    if (key != "system" || !pause_session) {
+                        play_interface_sound(UiContext::Activation::Paper);
+                    }
                     PAT_LOG_INFO("spike", "navigation: {}", key);
                 });
                 IMapView* map_view = view.get();
                 h->set_mode_available("political", true);
                 h->set_mode_available("relief", true);
                 h->set_map_mode(opt.start_mode == static_cast<int>(MapMode::Terrain) ? "relief" : "political");
-                hud->set_mode_handler([h, map_view](const std::string& key) {
+                hud->set_mode_handler([h, map_view, &ui, &play_interface_sound](const std::string& key) {
+                    if (h->map_mode() == key) {
+                        ui->set_activation_feedback(std::nullopt);
+                        return;
+                    }
                     map_view->set_mode(key == "relief" ? MapMode::Terrain
                                               : key == "stability" ? MapMode::Mood : MapMode::Owners);
                     h->set_map_mode(key);
+                    play_interface_sound(UiContext::Activation::Click);
                 });
             } else {
                 PAT_LOG_WARN("spike", "HUD: {}", hud_result.error().message);
@@ -2785,7 +2826,8 @@ int main(int argc, char** argv) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
                 time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, &before_campaign_sheet,
-                                             &court_windows, &open_court, &world_snapshot, &decision_sent, &summary, tb](int speed) {
+                                             &court_windows, &open_court, &world_snapshot, &decision_sent, &summary,
+                                             &play_interface_sound, tb](int speed) {
                     if (before_campaign_sheet || (summary && summary->visible()) || story_pause ||
                         reviewing_order() || (marriage && marriage->visible())) {
                         return;
@@ -2800,8 +2842,15 @@ int main(int argc, char** argv) {
                             return;
                         }
                     }
-                    runner->set_speed(static_cast<pat::sim::Speed>(speed));
+                    const auto previous = runner->speed();
+                    const auto next = static_cast<pat::sim::Speed>(speed);
+                    runner->set_speed(next);
                     tb->set_speed(speed);
+                    if (previous != next) {
+                        play_interface_sound(next == pat::sim::Speed::Paused ? UiContext::Activation::Pause
+                                             : previous == pat::sim::Speed::Paused ? UiContext::Activation::Resume
+                                                                                 : UiContext::Activation::Speed);
+                    }
                 });
             } else {
                 PAT_LOG_WARN("spike", "time bar: {}", bar.error().message);
@@ -2913,6 +2962,7 @@ int main(int argc, char** argv) {
                 event_window->set_close_on_choice(!family_play);
                 event_window->set_choice_handler([&, tb, before](std::size_t index) {
                     if (family_play) {
+                        ui->set_activation_feedback(std::nullopt);
                         if (!decision || decision_sent || index >= decision->commands.size()) {
                             return;
                         }
@@ -2929,6 +2979,7 @@ int main(int argc, char** argv) {
                         decision.reset();
                         if (inspect && !quit_after_decision) {
                             show_family({});
+                            play_interface_sound(UiContext::Activation::Paper);
                         }
                     }
                     if (*before != 0 && tb != nullptr) {
@@ -3211,6 +3262,9 @@ int main(int argc, char** argv) {
                         pause_session = std::make_unique<pat::spike::PauseSession>(
                             std::move(pause).value(), *menu, *menu_restore, runner, saves, ui_loc,
                             named_registry, [&running] { running = false; }, campaign_definition);
+                        pause_session->set_pause_handler([&](bool paused) {
+                            play_interface_sound(paused ? UiContext::Activation::Pause : UiContext::Activation::Resume);
+                        });
                         if (hud) {
                             hud->set_nav_available("system", true);
                         }
@@ -3220,12 +3274,15 @@ int main(int argc, char** argv) {
                 }
                 if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
                     auto music = MenuMusic::create(
-                        std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                        MenuMusic::Assets{
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "beyond-the-river.opus",
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR).parent_path() / "sfx"},
                         menu_music_volume(settings));
                     if (music) {
                         menu_music = std::move(music).value();
                     } else {
-                        PAT_LOG_WARN("spike", "menu music: {}", music.error().message);
+                        PAT_LOG_WARN("spike", "audio: {}", music.error().message);
                     }
                 }
             } else {
@@ -3841,12 +3898,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (menu_music) {
             const bool visible = menu->visible() && !(pause_session && pause_session->active());
-            const auto& volume = visible ? menu->pending_settings() : menu->settings();
+            const auto& volume = menu->visible() ? menu->pending_settings() : menu->settings();
             menu_music->set_volume(menu_music_volume(volume));
-            if (visible != menu_music_visible) {
-                menu_music->set_menu_visible(visible);
-                menu_music_visible = visible;
-            }
+            menu_music->set_scene(menu_quit_deadline_ns != 0 ? MenuMusic::Scene::Stopped
+                                 : visible ? MenuMusic::Scene::Menu
+                                 : runner ? MenuMusic::Scene::Campaign : MenuMusic::Scene::Stopped);
             if (menu_quit_deadline_ns != 0 &&
                 (frame_start >= menu_quit_deadline_ns || !menu_music->playing())) {
                 break;
@@ -4187,6 +4243,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             province_dirty = true;
                             if (province) {
                                 province->show(hud_visible && province_open);
+                                if (hud_visible && province_open) {
+                                    play_interface_sound(UiContext::Activation::Paper);
+                                }
                             }
                             if (tooltips) {
                                 tooltips->close_all();

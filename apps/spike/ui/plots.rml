@@ -232,7 +232,7 @@
         <button id="plots-cancel" class="btn plots-footer" data-class-is-disabled="busy" data-attr-aria-disabled="busy"
                 data-event-click="act('back')"><span>{{ cancel }}</span></button>
         <button id="plots-confirm" class="btn btn-action plots-footer plots-submit" data-class-is-disabled="!can_confirm"
-                data-attr-aria-disabled="!can_confirm" data-event-click="act('confirm')"><span>{{ report_confirmation ? report_send : confirm }}</span></button>
+                data-attr-aria-disabled="!can_confirm" data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ report_confirmation ? report_send : confirm }}</span></button>
     </div>
 </div>
 </body>

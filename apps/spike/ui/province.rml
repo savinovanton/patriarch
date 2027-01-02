@@ -20,9 +20,9 @@
         <div id="province-subtitle">{{ subtitle }}</div>
     </div>
     <div class="tabs" id="province-tabs">
-        <button class="tab" id="province-tab-overview" data-class-active="tab == 'overview'" data-event-click="tab('overview')">{{ t.tab_overview }}</button>
-        <button class="tab" id="province-tab-income" data-class-active="tab == 'income'" data-event-click="tab('income')">{{ t.tab_income }}</button>
-        <button class="tab" id="province-tab-buildings" data-class-active="tab == 'buildings'" data-event-click="tab('buildings')">{{ t.tab_buildings }}</button>
+        <button class="tab" id="province-tab-overview" data-class-active="tab == 'overview'" data-ui-sound="paper" data-event-click="tab('overview')">{{ t.tab_overview }}</button>
+        <button class="tab" id="province-tab-income" data-class-active="tab == 'income'" data-ui-sound="paper" data-event-click="tab('income')">{{ t.tab_income }}</button>
+        <button class="tab" id="province-tab-buildings" data-class-active="tab == 'buildings'" data-ui-sound="paper" data-event-click="tab('buildings')">{{ t.tab_buildings }}</button>
     </div>
     <div id="province-content">
         <div id="province-unavailable" data-if="!available">{{ t.unavailable }}</div>
@@ -74,7 +74,7 @@
         </div>
         <div id="province-owner" data-if="tab == 'overview' && owner_name != ''">
             <div class="label province-section-label">{{ t.owner }}</div>
-            <button id="province-owner-row" data-class-is-link="owner_enabled" data-event-click="open_owner()">
+            <button id="province-owner-row" data-class-is-link="owner_enabled" data-ui-sound="paper" data-event-click="open_owner()">
                 <div id="province-owner-portrait" data-style-decorator="owner_portrait"></div>
                 <div id="province-owner-text">
                     <div id="province-owner-name">{{ owner_name }}</div>

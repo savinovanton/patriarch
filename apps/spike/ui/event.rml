@@ -35,7 +35,7 @@
     <button class="choice" data-for="row : rows" data-attr-id="'event-opt-' + row.index" data-style-top="row.top"
             data-class-selected="sel == row.index" data-class-is-disabled="!row.enabled"
             data-class-has-reason="row.reason" data-attr-data-tip="row.tip"
-            data-event-click="choose(row.index)" data-event-mouseover="hover(row.index)"
+            data-ui-sound="confirm" data-event-click="choose(row.index)" data-event-mouseover="hover(row.index)"
             data-event-focus="hover(row.index)">
         <div class="choice-number">{{ row.number }}</div>
         <div class="choice-title">{{ row.title }}</div>

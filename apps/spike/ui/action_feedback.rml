@@ -71,7 +71,7 @@
         <div class="action-reason-detail">{{ reason_detail }}</div>
     </div>
     <button id="action-confirm" class="btn btn-action" data-class-is-disabled="disabled || busy"
-            data-tip="action.confirm" data-event-click="act('confirm')">
+            data-tip="action.confirm" data-ui-sound="confirm" data-event-click="act('confirm')">
         <svg data-if="!disabled &amp;&amp; !busy" data-attr-src="icons + '/quill@gold.svg'"/>
         <svg data-if="disabled || busy" data-attr-src="icons + '/quill@green.svg'"/>
         <span>{{ confirm_label }}</span>

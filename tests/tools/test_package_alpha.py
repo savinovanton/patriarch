@@ -38,6 +38,8 @@ class PackageAlphaTest(unittest.TestCase):
             "assets/LICENSES.csv": "assets/LICENSES.csv",
             "assets/fonts/pt-serif/OFL.txt": "assets/fonts/pt-serif/OFL.txt",
             "assets/audio/music/before-the-council.opus": "assets/audio/music/before-the-council.opus",
+            "assets/audio/music/beyond-the-river.opus": "assets/audio/music/beyond-the-river.opus",
+            "assets/audio/sfx/pause.wav": "assets/audio/sfx/pause.wav",
             "data/loc/ru/ui.pd": "data/loc/ru/ui.pd",
             "data/ui/theme.pd": "data/ui/theme.pd",
             "src/engine/shaders/terrain.hlsl": "shaders/terrain.hlsl",

@@ -25,6 +25,9 @@ PauseSession::PauseSession(std::unique_ptr<ui::PauseMenu> window,
         if (previous_) {
             runner_->set_speed(*previous_);
             previous_.reset();
+            if (on_pause_) {
+                on_pause_(false);
+            }
         }
     };
     actions.settings = [this] {
@@ -74,6 +77,9 @@ void PauseSession::open() {
     runner_->set_speed(sim::Speed::Paused);
     refresh();
     window_->open();
+    if (on_pause_) {
+        on_pause_(true);
+    }
 }
 
 void PauseSession::request_quit(std::optional<sim::Speed> resume_speed) {
@@ -129,9 +135,14 @@ void PauseSession::save(const std::string& name, const std::string& overwrite_id
         window_->finish_save(false, loc_.format("ui.pause.write.conflict"));
         return;
     }
-    const auto result = save_.begin_menu_save(
-        runner_.get(), directory_, name, overwrite_id, registry_, overwrite_id.empty() ? nullptr : &*row,
-        campaign_, &loc_);
+    const auto result = save_.begin_menu_save(runner_.get(),
+                                              directory_,
+                                              name,
+                                              overwrite_id,
+                                              registry_,
+                                              overwrite_id.empty() ? nullptr : &*row,
+                                              campaign_,
+                                              &loc_);
     // A synchronous error carries the same disk classification as an asynchronous one.
     if (result == game::MenuSaveResult::Started || result == game::MenuSaveResult::Failed) {
         writing_ = true;

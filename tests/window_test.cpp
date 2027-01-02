@@ -151,3 +151,65 @@ TEST_CASE("MenuMusic: dummy device lifecycle, exit fade and rapid reopen") {
     CHECK(music->playing());
     // Destruction while active must join the callback before freeing the decoder.
 }
+
+TEST_CASE("MenuMusic: interface volume is independent of music and follows master/focus") {
+    pat::engine::MenuMusic::Volume volume{80, 0, true, true, 75};
+    CHECK(volume.gain() == 0.0f);
+    CHECK(volume.interface_gain() == doctest::Approx(0.6f));
+    volume.music = 100;
+    volume.interface_volume = 0;
+    CHECK(volume.gain() == doctest::Approx(0.8f));
+    CHECK(volume.interface_gain() == 0.0f);
+    volume.interface_volume = 200;
+    CHECK(volume.interface_gain() == doctest::Approx(0.8f));
+    volume.interface_volume = -1;
+    CHECK(volume.interface_gain() == 0.0f);
+    volume.interface_volume = 75;
+    volume.focused = false;
+    CHECK(volume.gain() == 0.0f);
+    CHECK(volume.interface_gain() == 0.0f);
+    volume.mute_unfocused = false;
+    CHECK(volume.interface_gain() == doctest::Approx(0.6f));
+    volume.master = 0;
+    CHECK(volume.gain() == 0.0f);
+    CHECK(volume.interface_gain() == 0.0f);
+}
+
+TEST_CASE("MenuMusic: dummy device shares scenes and survives missing optional assets") {
+    const char* audio_driver = std::getenv("SDL_AUDIO_DRIVER");
+    if (audio_driver == nullptr || std::string_view(audio_driver) != "dummy") {
+        return;
+    }
+    using Music = pat::engine::MenuMusic;
+    const auto directory = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "audio/music";
+    Music::Assets assets{directory / "missing-menu.opus",
+                         directory / "beyond-the-river.opus",
+                         directory.parent_path() / "sfx"};
+    auto created = Music::create(assets, {});
+    REQUIRE(created.has_value());
+    auto music = std::move(created).value();
+    music->set_scene(Music::Scene::Campaign);
+    CHECK(music->playing());
+    // A rapid reversal retains the live track and never creates another device.
+    music->set_scene(Music::Scene::Menu);
+    music->set_scene(Music::Scene::Campaign);
+    for (auto sound : {Music::Sound::Click,
+                       Music::Sound::Pause,
+                       Music::Sound::Resume,
+                       Music::Sound::Speed,
+                       Music::Sound::Paper,
+                       Music::Sound::Confirm,
+                       Music::Sound::Count}) {
+        music->play(sound);
+    }
+    music->set_volume({0, 100, true, false, 100});
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    music->set_scene(Music::Scene::Stopped);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (music->playing() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK_FALSE(music->playing());
+    music->set_scene(Music::Scene::Campaign);
+    CHECK(music->playing());
+}

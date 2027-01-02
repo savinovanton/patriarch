@@ -32,14 +32,14 @@
 <div id="nav">
     <div id="nav-list">
         <div class="nav-item" data-for="n : nav" data-attr-id="'nav-' + n.key" data-class-active="active == n.key"
-             data-class-is-disabled="!n.available" data-attr-title="n.hint" data-event-click="nav(n.key)">
+             data-class-is-disabled="!n.available" data-attr-title="n.hint" data-ui-sound="paper" data-event-click="nav(n.key)">
             <div class="nav-mark"></div>
             <svg data-attr-src="n.icon"/>
             <div class="nav-label">{{ n.name }}</div>
         </div>
     </div>
     <div class="nav-item nav-system" id="nav-system" data-class-active="active == 'system'"
-         data-class-is-disabled="!system.available" data-attr-title="system.name" data-event-click="nav('system')">
+         data-class-is-disabled="!system.available" data-attr-title="system.name" data-ui-sound="paper" data-event-click="nav('system')">
         <div class="nav-mark"></div>
         <svg data-attr-src="system.icon"/>
     </div>

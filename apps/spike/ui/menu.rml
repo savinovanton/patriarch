@@ -306,7 +306,7 @@
         <div id="screen-settings" class="screen" data-if="screen == 'settings'">
             <div id="set-cats"></div>
             <button class="cat" data-for="c : cats" data-attr-id="'cat-' + c.index" data-style-top="c.top"
-                    data-class-selected="sel_tab == c.index" data-event-click="tab(c.index)">
+                    data-class-selected="sel_tab == c.index" data-ui-sound="paper" data-event-click="tab(c.index)">
                 <div class="cat-frame"></div>
                 <div class="cat-text">{{ c.label }}</div>
             </button>
@@ -337,7 +337,7 @@
 
             <div id="set-msg" data-if="set_show" data-class-ok="!set_dirty">{{ set_msg }}</div>
             <button id="btn-defaults" class="btn" data-event-click="defaults()"><span class="btn-text">{{ rev | tr('ui.menu.settings.defaults') }}</span></button>
-            <button id="btn-apply" class="btn btn-primary" data-class-is-disabled="!set_dirty" data-event-click="apply()"><span class="btn-text">{{ rev | tr('ui.menu.settings.apply') }}</span></button>
+            <button id="btn-apply" class="btn btn-primary" data-class-is-disabled="!set_dirty" data-ui-sound="confirm" data-event-click="apply()"><span class="btn-text">{{ rev | tr('ui.menu.settings.apply') }}</span></button>
         </div>
 
         <!-- ================= next step of the start flow (boards 03 to 05) ================= -->
@@ -427,7 +427,7 @@
             <div class="dialog-rule"></div>
             <div class="dialog-title">{{ rev | tr('ui.menu.settings.save.title') }}</div>
             <div class="dialog-text" id="dialog-save-text">{{ sd.save_line1 }}<br/>{{ rev | tr('ui.menu.settings.save.line2') }}</div>
-            <button id="dlg-save-apply" class="btn btn-primary" data-event-click="dialog('apply')"><span class="btn-text">{{ rev | tr('ui.menu.settings.apply') }}</span></button>
+            <button id="dlg-save-apply" class="btn btn-primary" data-ui-sound="confirm" data-event-click="dialog('apply')"><span class="btn-text">{{ rev | tr('ui.menu.settings.apply') }}</span></button>
             <button id="dlg-save-discard" class="btn" data-event-click="dialog('discard')"><span class="btn-text">{{ rev | tr('ui.menu.settings.save.discard') }}</span></button>
             <button id="dlg-save-return" class="btn" data-event-click="dialog('return')"><span class="btn-text">{{ rev | tr('ui.menu.settings.save.return') }}</span></button>
         </div>
@@ -446,7 +446,7 @@
             <div class="dialog-text" id="dialog-rebind-text">{{ sd.rebind_action }}<br/>{{ sd.rebind_line }}</div>
             <div id="rebind-badge"><div id="rebind-badge-text">{{ sd.rebind_badge }}</div></div>
             <button id="dlg-rebind-cancel" class="btn" data-event-click="dialog('cancel')"><span class="btn-text">{{ rev | tr('ui.menu.settings.rebind.cancel') }}</span></button>
-            <button id="dlg-rebind-save" class="btn btn-primary" data-event-click="dialog('commit')"><span class="btn-text">{{ rev | tr('ui.menu.settings.rebind.save') }}</span></button>
+            <button id="dlg-rebind-save" class="btn btn-primary" data-ui-sound="confirm" data-event-click="dialog('commit')"><span class="btn-text">{{ rev | tr('ui.menu.settings.rebind.save') }}</span></button>
         </div>
     </div>
 

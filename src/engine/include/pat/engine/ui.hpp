@@ -37,6 +37,16 @@ struct UiDesc {
 /// UiContext can exist at a time. Main thread only; must be destroyed before the renderer.
 class UiContext {
 public:
+    enum class Activation { Click, Paper, Confirm, Pause, Resume, Speed };
+    /// One cue for an enabled click/keyboard activation; never for hover, text or key repeat.
+    /// Specialized controls can use data-ui-sound="none" and emit a cue after accepting an action.
+    void set_activation_handler(std::function<void(Activation)> handler);
+    /// An accepted game action replaces the generic cue during dispatch, or emits immediately otherwise.
+    /// Repeated keyboard input remains silent, including specialized controls.
+    void notify_activation(Activation activation);
+    /// Replaces the generic cue for the currently dispatched input, or suppresses it with nullopt.
+    void set_activation_feedback(std::optional<Activation> feedback);
+
     /// `window` is optional (null in headless tests): when given it provides the clipboard, mouse cursors
     /// and text-input activation for the platform.
     [[nodiscard]] static core::Result<std::unique_ptr<UiContext>>
