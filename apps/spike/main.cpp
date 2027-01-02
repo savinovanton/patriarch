@@ -10,6 +10,7 @@
 
 #include "live_event_demo.hpp"
 #include "campaign_shortcuts.hpp"
+#include "launch_sequence.hpp"
 #include "pause_session.hpp"
 #include "army_windows.hpp"
 #include "treasury_windows.hpp"
@@ -197,6 +198,7 @@ struct SaveFrameBenchOptions {
 
 struct Options {
     std::int64_t max_frames = -1;  // -1: run until closed
+    bool windowed = false;         // --windowed: keep the launch scene and game in a window
     bool hidden = false;           // hidden window + offscreen software renderer (headless smoke run)
     bool no_vsync = false;
     float user_ui_scale = 1.0f;    // multiplies the OS display scale (--ui-scale 2 to test 200%)
@@ -285,6 +287,8 @@ bool parse_options(int argc, char** argv, Options& out) {
         const std::string arg = argv[i];
         if (arg == "--frames" && i + 1 < argc) {
             out.max_frames = std::atoll(argv[++i]);
+        } else if (arg == "--windowed") {
+            out.windowed = true;
         } else if (arg == "--hidden") {
             out.hidden = true;
         } else if (arg == "--no-vsync") {
@@ -593,7 +597,7 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1|dynasty|succession|boyar_plot] [--data DIR] [--map FILE | --gen WxH]\n"
-                         "                       [--provinces N (demo)] [--dev (m1, boyar_plot, F6)] [--frames N] [--hidden]\n"
+                         "                       [--provinces N (demo)] [--dev (m1, boyar_plot, F6)] [--frames N] [--hidden] [--windowed]\n"
                          "                       [--bench-save INPUT OUTPUT --offscreen WxH]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
@@ -1187,6 +1191,17 @@ int main(int argc, char** argv) {
         }
     }
 
+    pat::spike::LaunchDesc launch_desc;
+    launch_desc.enabled = pat::spike::has_launch_sequence({
+        opt.hidden, opt.offscreen_w > 0, opt.capture, !opt.shot_file.empty(),
+        opt.bench || opt.bench_save.has_value(), opt.max_frames >= 0, opt.no_ui});
+    launch_desc.fullscreen = !opt.windowed;
+    launch_desc.art_directory = PATRIARCH_SPIKE_ART_DIR;
+    launch_desc.font_directory = PATRIARCH_SPIKE_FONT_DIR;
+    launch_desc.data_directory = opt.data_root;
+    launch_desc.language = opt.lang.empty() ? "ru" : opt.lang;
+    pat::spike::LaunchSequence launch(std::move(launch_desc));
+
     // ---- settings (E13-T09): read before the window opens; a headless run reads nothing unless --user-dir is given
     std::filesystem::path settings_path;
     pat::ui::SettingsFile settings_file;
@@ -1290,6 +1305,10 @@ int main(int argc, char** argv) {
         gp.province_count = family_world ? static_cast<std::uint32_t>(family_world->provinces().size())
                                          : opt.hidden ? std::min<std::uint32_t>(opt.provinces, 120) : opt.provinces;
         map = mapdata::generate_map(gp);
+    }
+
+    if (launch.cancelled()) {
+        return 0;
     }
 
     // Province keys of a PMD2 map (empty for PMD1 and generated maps): the M1 scenario binds its
@@ -1402,13 +1421,20 @@ int main(int argc, char** argv) {
         opt.sim_speed = 5;  // benchmark the UI while the simulation runs at speed 5 (US-3.5)
     }
 
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Renderer);
+
     // ---- window, renderer, map view
     WindowDesc desc;
     desc.title = campaign ? "PATRIARCH | M1" : succession ? "PATRIARCH | Closed Alpha" : "Patriarch - spike";
     const bool offscreen = opt.offscreen_w > 0;
     desc.hidden = opt.hidden || offscreen;
-    desc.fullscreen = !desc.hidden && !capturing && opt.shot_file.empty() && !opt.bench;
-    auto created = Window::create(desc);
+    desc.fullscreen = !opt.windowed && !desc.hidden && !capturing && opt.shot_file.empty() && !opt.bench;
+    WindowDesc initial_desc = desc;
+    initial_desc.hidden = desc.hidden || launch.enabled();
+    auto created = Window::create(initial_desc);
     if (!created) {
         PAT_LOG_ERROR("spike", "{}", created.error().message);
         return 1;
@@ -1677,6 +1703,11 @@ int main(int argc, char** argv) {
     if (opt.view_tilt_deg != 0.0f) {
         camera.rotate(0.0f, opt.view_tilt_deg * (3.14159265f / 180.0f));
     }
+
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Interface);
 
     // ---- loop state
     FrameClock clock;
@@ -3890,8 +3921,16 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         menu->press_item("continue");
     }
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Menu);
+    bool launch_frame_pending = launch.enabled();
     pat::spike::CampaignShortcuts campaign_shortcuts;
     while (running) {
+        if (launch.cancelled()) {
+            break;
+        }
         const std::int64_t frame_start = now_ns();
         if (save_frame_bench && !save_frame_bench->begin_frame(frame_start)) {
             break;
@@ -5188,7 +5227,17 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                              view->last_building_count(), view->settlement_site_count());
                 running = false;
             }
-            renderer->end_frame();
+            const bool frame_submitted = renderer->end_frame();
+            if (launch_frame_pending) {
+                if (!frame_submitted) {
+                    // The native launch scene stays in front until teardown; never reveal an empty
+                    // game window after a failed first presentation or an unrecoverable device loss.
+                    PAT_LOG_ERROR("spike", "startup: the first menu frame could not be submitted");
+                    return 1;
+                }
+                launch.first_frame_presented(window);
+                launch_frame_pending = false;
+            }
             if (!(pause_session && pause_session->active())) {
                 if (council && council->visible()) {
                     council->frame_presented();
@@ -5209,6 +5258,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             min_nodes = std::min(min_nodes, view->last_node_count());
             max_nodes = std::max(max_nodes, view->last_node_count());
         } else {
+            const PixelSize target = renderer->size();
+            if (launch_frame_pending && target.w > 0 && target.h > 0) {
+                PAT_LOG_ERROR("spike", "startup: the renderer could not prepare the first menu frame");
+                return 1;
+            }
             if (save_frame_bench) {
                 std::fprintf(stderr, "bench-save: the renderer could not draw a frame\n");
                 return 1;

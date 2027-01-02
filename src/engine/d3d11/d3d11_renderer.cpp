@@ -260,9 +260,9 @@ public:
         return pixels;
     }
 
-    void end_frame() override {
+    bool end_frame() override {
         if (!frame_active_) {
-            return;
+            return false;
         }
         frame_active_ = false;
         if (timing_active_) {
@@ -274,7 +274,7 @@ public:
         poll_gpu_timing();
         if (!windowed_) {
             context_->Flush();
-            return;
+            return true;
         }
         const UINT sync = vsync_ ? 1U : 0U;
         const UINT flags = (!vsync_ && tearing_supported_) ? DXGI_PRESENT_ALLOW_TEARING : 0U;
@@ -292,6 +292,9 @@ public:
         } else if (FAILED(hr)) {
             PAT_LOG_WARN(kLogCat, "Present failed: {}", hr_string(hr));
         }
+        // Hidden startup windows may report a non-failing visibility status. Requiring S_OK would
+        // prevent the only code that reveals them from ever running.
+        return SUCCEEDED(hr);
     }
 
     void set_vsync(bool enabled) override { vsync_ = enabled; }

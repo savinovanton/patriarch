@@ -72,7 +72,7 @@ Rgba draw_fill(IRenderer& r, Color c) {
     const Quad q{0, 0, static_cast<float>(r.size().w), static_cast<float>(r.size().h), c};
     r.draw_quads(std::array{q});
     const auto px = r.capture();
-    r.end_frame();
+    REQUIRE(r.end_frame());
     REQUIRE(px.size() == static_cast<std::size_t>(r.size().w) * static_cast<std::size_t>(r.size().h) * 4);
     return pixel(px, r.size().w, r.size().w / 2, r.size().h / 2);
 }
@@ -85,6 +85,7 @@ TEST_CASE("Renderer: interface reports the backend and the target size") {
     CHECK_FALSE(r->adapter_name().empty());
     CHECK(r->size() == PixelSize{64, 64});
     CHECK(r->shader_generation() == 1);
+    CHECK_FALSE(r->end_frame());  // An untouched target is not a completed first frame.
 }
 
 TEST_CASE("Renderer: clear colour and a coloured quad land on the right pixels") {
@@ -95,7 +96,8 @@ TEST_CASE("Renderer: clear colour and a coloured quad land on the right pixels")
     const auto px = r->capture();
     CHECK(r->last_frame_stats().draw_calls == 1);
     CHECK(r->last_frame_stats().quads == 1);
-    r->end_frame();
+    REQUIRE(r->end_frame());
+    CHECK_FALSE(r->end_frame());  // Completion is accepted once, never replayed without begin_frame().
 
     REQUIRE(px.size() == 64u * 64u * 4u);
     const Rgba inside = pixel(px, 64, 20, 12);
@@ -155,6 +157,7 @@ TEST_CASE("Renderer: resize rebuilds the target, zero size skips frames") {
 
     r->resize({0, 0});  // minimized
     CHECK_FALSE(r->begin_frame({0, 0, 0, 1}));
+    CHECK_FALSE(r->end_frame());  // A skipped frame cannot release a startup presentation barrier.
 
     r->resize({48, 48});
     CHECK(draw_fill(*r, {0, 1, 0, 1}).g == 255);

@@ -337,8 +337,11 @@ public:
     /// Copies the current target to RGBA8 pixels (row-major, top row first). Call between the last
     /// draw and end_frame(). Slow; for tests and screenshots only.
     [[nodiscard]] virtual std::vector<std::uint8_t> capture() = 0;
-    /// Finishes the frame and presents it.
-    virtual void end_frame() = 0;
+    /// Finishes the frame and submits it for presentation (or flushes an offscreen target).
+    /// Returns false without an active frame or when presentation fails. A non-failing status from
+    /// an invisible/occluded window still counts as accepted; this does not promise screen visibility.
+    /// Callers that do not need a presentation barrier may ignore the result.
+    virtual bool end_frame() = 0;
 
     virtual void set_vsync(bool enabled) = 0;
     [[nodiscard]] virtual bool vsync() const = 0;

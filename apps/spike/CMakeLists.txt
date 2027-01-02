@@ -1,6 +1,6 @@
 find_package(SDL3 CONFIG REQUIRED)
 
-add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp
+add_executable(patriarch_spike main.cpp launch_sequence.cpp launch_sequence.hpp live_event_demo.cpp live_event_demo.hpp
     pause_session.cpp pause_session.hpp pause_smoke.hpp teaser_scene.cpp teaser_scene.hpp)
 target_link_libraries(patriarch_spike PRIVATE patriarch::engine patriarch::ui patriarch::game
     patriarch::content SDL3::SDL3)
@@ -46,7 +46,11 @@ target_compile_definitions(patriarch_spike PRIVATE
     PATRIARCH_SPIKE_OLIVE_DIR="${spike_assets_dir}/ui/olive"
     PATRIARCH_SPIKE_ICONS_DIR="${spike_assets_dir}/ui/patriarch/icons"
     PATRIARCH_SPIKE_MUSIC_DIR="${spike_assets_dir}/audio/music"
+    PATRIARCH_SPIKE_ART_DIR="${spike_assets_dir}/ui/patriarch/art"
     PATRIARCH_SPIKE_FONT_DIR="${spike_assets_dir}/fonts")
+if(WIN32)
+    target_link_libraries(patriarch_spike PRIVATE gdi32 msimg32)
+endif()
 patriarch_set_target_options(patriarch_spike)
 patriarch_copy_asan_runtime(patriarch_spike)
 set_target_properties(patriarch_spike PROPERTIES FOLDER "apps")
