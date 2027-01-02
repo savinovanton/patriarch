@@ -24,6 +24,7 @@ struct Vertex {
     float v;
     float color[4];
     float outline[4];
+    float underlay_fade;
 };
 
 // Must match TextConstants in text.hlsl.
@@ -120,9 +121,16 @@ public:
              offsetof(Vertex, outline),
              D3D11_INPUT_PER_VERTEX_DATA,
              0},
+            {"TEXCOORD",
+             1,
+             DXGI_FORMAT_R32_FLOAT,
+             0,
+             offsetof(Vertex, underlay_fade),
+             D3D11_INPUT_PER_VERTEX_DATA,
+             0},
         };
         hr = device->CreateInputLayout(
-            elements, 4, vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), &layout_);
+            elements, 5, vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), &layout_);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(114, "text input layout creation failed", hr));
         }
@@ -231,12 +239,21 @@ public:
                 const TextQuad& q = quads[index + i];
                 const TextQuadGeometry& g = q.geometry;
                 const auto make = [&](float x, float y, float u, float vv) {
+                    if (q.axis_y != 0.0f || q.axis_x != 1.0f) {
+                        const float cx = g.x + g.w * 0.5f;
+                        const float cy = g.y + g.h * 0.5f;
+                        const float rx = x - cx;
+                        const float ry = y - cy;
+                        x = cx + q.axis_x * rx - q.axis_y * ry;
+                        y = cy + q.axis_y * rx + q.axis_x * ry;
+                    }
                     Vertex out{x,
                                y,
                                u,
                                vv,
                                {q.color.r, q.color.g, q.color.b, q.color.a},
-                               {q.outline.r, q.outline.g, q.outline.b, q.outline.a}};
+                               {q.outline.r, q.outline.g, q.outline.b, q.outline.a},
+                               q.underlay_fade};
                     return out;
                 };
                 const Vertex a = make(g.x, g.y, g.u0, g.v0);

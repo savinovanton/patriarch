@@ -28,6 +28,7 @@ add_library(patriarch_mapdata STATIC
     map_import.cpp
     map_migrate.cpp
     map_places.cpp
+    polity_lettering.cpp
     map_validate.cpp
     nature_layer.cpp
     physical_fixes.cpp

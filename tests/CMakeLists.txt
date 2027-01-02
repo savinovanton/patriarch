@@ -541,6 +541,7 @@ if(PATRIARCH_BUILD_ENGINE)
         feud_notices_test.cpp
         labels_test.cpp
         image_file_test.cpp
+        polity_lettering_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp
         marriage_dialog_test.cpp

@@ -1754,23 +1754,36 @@ int main(int argc, char** argv) {
 
     // ---- UI overlay (RmlUi) and map labels use the game fonts from assets/fonts (PT Serif, PT Sans Caption; OFL-1.1).
     const std::filesystem::path font_dir = PATRIARCH_SPIKE_FONT_DIR;
-    // ---- map labels: SDF text from PT Serif (Regular with the winter style, Bold without)
+    // ---- map labels: PT Serif, with a fitted line for each historical realm.
     std::unique_ptr<MapLabelRenderer> labels;
     bool labels_on = true;
     LabelLayoutStats label_stats;
     std::size_t label_min = ~static_cast<std::size_t>(0);
     std::size_t label_max = 0;
-    // The winter art direction (E5-A3) sets the names in the ink of the concept: PT Serif Regular, dark over a
-    // soft light underlay, region names tracked wide, cities with a diamond. Without the style: cream letters.
+    // Generated test maps retain the earlier winter ink/cream styles. Historical names share one
+    // legible palette, independent of snow, terrain colours and political mode.
     const bool ink_labels = opt.style.winter > 0.0f;
-    const LabelStyle label_style = ink_labels ? ink_label_style() : LabelStyle{};
-    const LabelTheme label_theme = ink_labels ? ink_label_theme() : cream_label_theme();
+    const bool historical_labels = named_registry || polities.active();
+    const LabelStyle label_style = historical_labels ? legible_label_style()
+                                                    : ink_labels ? ink_label_style() : LabelStyle{};
+    const LabelTheme label_theme = historical_labels ? legible_label_theme()
+                                                    : ink_labels ? ink_label_theme() : cream_label_theme();
+    const auto historical_label_set = [&](const SdfAtlas& atlas) {
+        std::vector<std::string> region_names(polities.polities.size() + 1);
+        for (std::size_t k = 0; k < polities.polities.size(); ++k) {
+            region_names[k + 1] = ui_loc.format(polities.polities[k].name_key);
+        }
+        return make_named_map_labels(map, picker, atlas,
+                                     named_registry ? m1_province_names() : std::span<const std::string>{},
+                                     polities.province_polity, region_names, settlements);
+    };
     std::vector<double> label_cpu_ms;  // --bench: CPU time of the label pass (layout + quad recording) per frame
     // Capture mode (E5-A14): the test labels of the generated demo map are a debugging aid, not map content.
     const bool want_labels = !opt.no_labels && (opt.labels_mode == 1 || (opt.labels_mode < 0 && !(opt.capture && !m1)));
     if (want_labels) {
         const std::filesystem::path label_font =
-            font_dir / "pt-serif" / (ink_labels ? "PT_Serif-Web-Regular.ttf" : "PT_Serif-Web-Bold.ttf");
+            font_dir / "pt-serif" / (ink_labels || historical_labels ? "PT_Serif-Web-Regular.ttf"
+                                                                    : "PT_Serif-Web-Bold.ttf");
         for (const std::filesystem::path& font : std::vector<std::filesystem::path>{label_font}) {
             if (!std::filesystem::exists(font)) {
                 continue;
@@ -1781,15 +1794,8 @@ int main(int argc, char** argv) {
                 break;
             }
             MapLabelSet set;
-            if (named_registry) {
-                set = make_province_labels(map, picker, atlas.value(), m1_province_names());
-            } else if (polities.active()) {
-                // Names of the polities of 1703 from the string tables (data/loc/<language>/history.pd).
-                std::vector<std::string> names(polities.polities.size() + 1);
-                for (std::size_t k = 0; k < polities.polities.size(); ++k) {
-                    names[k + 1] = ui_loc.format(polities.polities[k].name_key);
-                }
-                set = make_region_labels(map, picker, atlas.value(), polities.province_polity, names);
+            if (historical_labels) {
+                set = historical_label_set(atlas.value());
             } else {
                 set = make_test_map_labels(map, geometry, picker, atlas.value());
             }
@@ -1945,6 +1951,8 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
     bool province_open = false;
     std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
+    std::uint16_t plate_anchor_id = 0;
+    std::optional<Vec3> plate_world_anchor;  // map geometry is fixed; do not rescan concave provinces every frame
     bool province_dirty = true;
     std::uint64_t province_seen_version = ~static_cast<std::uint64_t>(0);
     const auto province_default_rules = pat::sim::economy::EconomyRules::defaults();
@@ -3829,7 +3837,7 @@ int main(int argc, char** argv) {
             }
             seen_version = ~static_cast<std::uint64_t>(0);  // writes the date again
             if (labels && names_changed) {
-                labels->replace_labels(make_province_labels(map, picker, labels->atlas(), m1_province_names()));
+                labels->replace_labels(historical_label_set(labels->atlas()));
             }
         });
     }
@@ -4818,6 +4826,52 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                     (capture_ground[i1] - capture_ground[i0]) * (f - static_cast<float>(i0)));
         }
 
+        const auto label_space = [&](std::vector<LabelScreenRect>& blocked) {
+            blocked.clear();
+            LabelLayoutInput space;
+            space.viewport_w = width_px;
+            space.viewport_h = height_px;
+            space.content_rect = {0.0f, 0.0f, width_px, height_px};
+            space.city_opacity = city_label_opacity(camera);
+            const auto add = [&](Rml::Element* element) {
+                if (element && element->IsVisible(true) &&
+                    element->GetComputedValues().display() != Rml::Style::Display::None &&
+                    element->GetOffsetWidth() > 0.0f &&
+                    element->GetOffsetHeight() > 0.0f) {
+                    blocked.push_back({element->GetAbsoluteLeft(), element->GetAbsoluteTop(),
+                                       element->GetAbsoluteLeft() + element->GetOffsetWidth(),
+                                       element->GetAbsoluteTop() + element->GetOffsetHeight()});
+                }
+            };
+            // Map panels live at document roots. Avoid searching each visible panel's
+            // entire tree (including long lists) for every kind of window on every frame.
+            for (int i = 0; ui && i < ui->context()->GetNumDocuments(); ++i) {
+                auto* document = ui->context()->GetDocument(i);
+                if (!document || !document->IsVisible())
+                    continue;
+                for (int j = 0; j < document->GetNumChildren(); ++j) {
+                    auto* child = document->GetChild(j);
+                    const auto& id = child->GetId();
+                    // The alert strip may span empty space. Reserve only the active rows.
+                    // Hover tips and the transparent history dismiss layer must not move map labels.
+                    if (hud_visible && id == "hud-alerts") {
+                        for (int k = 0; k < child->GetNumChildren(); ++k)
+                            add(child->GetChild(k));
+                        continue;
+                    }
+                    const bool fixed =
+                        hud_visible && (id == "topbar" || id == "nav" || id == "statusbar" || id == "minimap" ||
+                                        id == "season" || id == "hud-founder-risk" || id == "influence-notice" ||
+                                        id == "influence-history");
+                    if (fixed || child->IsClassSet("folio") || child->IsClassSet("sheet-window") ||
+                        id == "agenda" || id == "province-inspector")
+                        add(child);
+                }
+            }
+            space.occlusions = blocked;
+            return space;
+        };
+        bool selection_plate_visible = false;
         if (overlays) {
             // Overlays follow the camera and the date: the view rectangle and the scale of the minimap, the season,
             // the caption over the realm and the plate of the selected province (placed over their map points).
@@ -4847,11 +4901,21 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             float oy = 0.0f;
             // M1 draws the county through the map label layout. A second caption at the
             // centroid lands on top of it for a founded house with a single holding.
-            const bool county_labels = campaign && named_registry && labels && labels_on;
-            if (has_realm && !county_labels && project(realm_center.x, realm_center.y, ox, oy)) {
-                overlays->set_region(family_play ? succession_region
-                                                 : ui_loc.format("ui.overlay.placeholder.region"));
-                overlays->set_region_anchor(ox, oy);
+            const bool county_labels = named_registry && labels && labels_on;
+            // Only a named holding supplied by the actual family session is evidence
+            // for this separate UI caption. A no-sim M1 preview has no such owner/name.
+            if (has_realm && family_play && !succession_region.empty() && !county_labels &&
+                project(realm_center.x, realm_center.y, ox, oy)) {
+                std::vector<LabelScreenRect> blocked;
+                const auto space = label_space(blocked);
+                const LabelScreenRect caption{ox - 380.0f * ui_scale, oy - 35.0f * ui_scale,
+                                               ox + 380.0f * ui_scale, oy + 35.0f * ui_scale};
+                if (label_rect_available(caption, space)) {
+                    overlays->set_region(succession_region);
+                    overlays->set_region_anchor(ox, oy);
+                } else {
+                    overlays->set_region({});
+                }
             } else {
                 overlays->set_region({});
             }
@@ -4864,14 +4928,27 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             ? names[selected]
                             : ui_loc.format("ui.overlay.province_unnamed",
                                             {pat::loc::Arg("n", static_cast<int>(selected))});
-                    float plate_x = 0.0f;
-                    float plate_y = 0.0f;
-                    if (project(static_cast<float>(p->centroid_x), static_cast<float>(p->centroid_y), plate_x, plate_y)) {
+                    if (plate_anchor_id != selected || !plate_world_anchor) {
+                        plate_world_anchor = province_label_anchor(map, *p, picker, settlements);
+                        plate_anchor_id = selected;
+                    }
+                    const auto plate = project_label_anchor(vp, *plate_world_anchor,
+                                                             width_px, height_px);
+                    std::vector<LabelScreenRect> blocked;
+                    // A real named city already has an unclipped, highlighted map label.
+                    // Do not replace it with a second fixed-width RML caption.
+                    const bool named_city_label = county_labels && selected < names.size() &&
+                                                  !names[selected].empty();
+                    if (plate && !named_city_label &&
+                        label_plate_available(plate->x, plate->y, label_space(blocked), label_style)) {
                         overlays->set_selection(name);
-                        overlays->set_selection_anchor(plate_x, plate_y);
+                        overlays->set_selection_anchor(plate->x, plate->y);
+                        selection_plate_visible = true;
                     } else {
                         overlays->set_selection({});
                     }
+                } else {
+                    overlays->set_selection({});
                 }
             } else {
                 overlays->set_selection({});
@@ -5096,6 +5173,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
+            // The ink settlement symbols and their names disappear together on the realm overview.
+            frame.style.settlements *= city_label_opacity(camera);
             const pat::ui::Season season = pat::game::season_of(season_date);
             using pat::engine::PrecipitationKind;
             frame.precipitation_kind = season == pat::ui::Season::Winter ? PrecipitationKind::Snow
@@ -5107,13 +5186,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {
-                LabelLayoutInput li;
+                std::vector<LabelScreenRect> blocked;
+                LabelLayoutInput li = label_space(blocked);
                 li.view_proj = frame.view_proj;
                 li.eye = frame.eye;
-                li.viewport_w = width_px;
-                li.viewport_h = height_px;
                 li.pixels_per_unit_at_one = height_px / (2.0f * std::tan(camera.fov_y() * 0.5f));
-                li.selected_id = overlays && hud_visible ? selected : 0;  // the overlays draw its marker and plate
+                li.selected_id = selection_plate_visible && hud_visible ? selected : 0;
+                li.highlighted_id = selected;
                 renderer->push_marker("labels");
                 const std::int64_t label_t0 = opt.bench ? now_ns() : 0;
                 label_stats = labels->draw(li, label_style, label_theme);

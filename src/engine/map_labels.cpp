@@ -9,6 +9,8 @@
 #include <string>
 #include <string_view>
 
+#include "polity_lettering.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -54,22 +56,51 @@ Anchor anchor_pixel(const mapdata::MapData& map, const mapdata::Province& p) {
     return {static_cast<float>(a.x) + 0.5f, static_cast<float>(a.y) + 0.5f};
 }
 
+Vec3 terrain_label_anchor(const Anchor& anchor, const HeightfieldPicker& picker) {
+    return {anchor.x, anchor.y, picker.height_at(anchor.x, anchor.y) + 2.0f};
+}
+
+const mapdata::SettlementSite* city_seat(const mapdata::Province& province,
+                                         const HeightfieldPicker& picker,
+                                         std::span<const mapdata::SettlementSite> seats) {
+    for (const auto& seat : seats) {
+        if (seat.province == province.id && std::isfinite(seat.x) && std::isfinite(seat.y) &&
+            picker.province_at(seat.x, seat.y) == province.id) {
+            return &seat;
+        }
+    }
+    return nullptr;
+}
+
+Vec3 city_anchor(const mapdata::MapData& map,
+                 const mapdata::Province& province,
+                 const HeightfieldPicker& picker,
+                 const mapdata::SettlementSite* seat) {
+    return terrain_label_anchor(seat ? Anchor{seat->x, seat->y} : anchor_pixel(map, province), picker);
+}
+
 MapLabel make_province_label(const mapdata::Province& province,
-                             const Anchor& anchor,
-                             const HeightfieldPicker& picker,
+                             Vec3 anchor,
                              const SdfAtlas& atlas,
                              std::string_view name) {
     MapLabel label;
     label.id = province.id;
     label.kind = LabelKind::Province;
     label.text = utf8_to_utf32(name);
-    label.anchor = {anchor.x, anchor.y, picker.height_at(anchor.x, anchor.y) + 2.0f};
+    label.anchor = anchor;
     label.world_extent = std::sqrt(static_cast<float>(province.area_px));
     label.width_per_px = measure_text(atlas, label.text, 1.0f);
     return label;
 }
 
 }  // namespace
+
+Vec3 province_label_anchor(const mapdata::MapData& map,
+                           const mapdata::Province& province,
+                           const HeightfieldPicker& picker,
+                           std::span<const mapdata::SettlementSite> seats) {
+    return city_anchor(map, province, picker, city_seat(province, picker, seats));
+}
 
 MapLabelSet make_test_map_labels(const mapdata::MapData& map,
                                  const TerrainGeometry& geometry,
@@ -90,7 +121,8 @@ MapLabelSet make_test_map_labels(const mapdata::MapData& map,
     // Province labels.
     for (std::size_t i = 0; i < n; ++i) {
         const mapdata::Province& p = map.province_list[i];
-        set.labels.push_back(make_province_label(p, anchors[i], picker, atlas, province_name(p.id)));
+        set.labels.push_back(
+            make_province_label(p, terrain_label_anchor(anchors[i], picker), atlas, province_name(p.id)));
     }
     set.province_labels = n;
 
@@ -170,9 +202,7 @@ MapLabelSet make_test_map_labels(const mapdata::MapData& map,
         label.kind = LabelKind::Region;
         label.text =
             to_upper(utf8_to_utf32(region_name(region_index++)));  // region names are set in capitals
-        label.anchor = {anchors[anchor_member].x,
-                        anchors[anchor_member].y,
-                        picker.height_at(anchors[anchor_member].x, anchors[anchor_member].y) + 2.0f};
+        label.anchor = terrain_label_anchor(anchors[anchor_member], picker);
         label.world_extent = std::sqrt(static_cast<float>(area));
         label.width_per_px = measure_text(atlas, label.text, 1.0f);
         set.labels.push_back(std::move(label));
@@ -184,13 +214,28 @@ MapLabelSet make_test_map_labels(const mapdata::MapData& map,
 MapLabelSet make_province_labels(const mapdata::MapData& map,
                                  const HeightfieldPicker& picker,
                                  const SdfAtlas& atlas,
-                                 std::span<const std::string> names) {
+                                 std::span<const std::string> names,
+                                 std::span<const mapdata::SettlementSite> seats) {
     MapLabelSet set;
+    // The label set is rebuilt on data changes. Keep this pass linear even on a large registry.
+    std::vector<const mapdata::SettlementSite*> by_id(names.size(), nullptr);
+    for (const auto& seat : seats) {
+        if (seat.province < by_id.size() && !by_id[seat.province]) {
+            if (const auto* p = map.province(seat.province)) {
+                by_id[seat.province] = city_seat(*p, picker, std::span(&seat, 1));
+            }
+        }
+    }
     set.labels.reserve(map.province_list.size());
     for (const mapdata::Province& province : map.province_list) {
         if (province.id != 0 && province.id < names.size() && !names[province.id].empty()) {
-            set.labels.push_back(make_province_label(
-                province, anchor_pixel(map, province), picker, atlas, names[province.id]));
+            const auto* seat = by_id[province.id];
+            auto label = make_province_label(
+                province, city_anchor(map, province, picker, seat), atlas, names[province.id]);
+            if (seat) {
+                label.seat_rank = seat->rank;
+            }
+            set.labels.push_back(std::move(label));
         }
     }
     set.province_labels = set.labels.size();
@@ -203,32 +248,73 @@ MapLabelSet make_region_labels(const mapdata::MapData& map,
                                std::span<const std::uint16_t> region_of,
                                std::span<const std::string> names) {
     MapLabelSet set;
-    std::vector<double> area(names.size(), 0.0);
-    std::vector<const mapdata::Province*> largest(names.size(), nullptr);
-    for (const mapdata::Province& p : map.province_list) {
-        const std::size_t g = p.id < region_of.size() ? region_of[p.id] : 0U;
-        if (g == 0 || g >= names.size()) {
-            continue;
-        }
-        area[g] += p.area_px;
-        if (largest[g] == nullptr || p.area_px > largest[g]->area_px) {
-            largest[g] = &p;
-        }
+    if (names.empty() || region_of.empty()) {
+        return set;
     }
+    const auto paths = detail::polity_lettering(map, picker, region_of, names.size());
+    const bool complete_surface = map.heights.size() == map.pixel_count() &&
+                                  (map.water_body.empty() || map.water_body.size() == map.pixel_count());
     for (std::size_t g = 1; g < names.size(); ++g) {
-        if (largest[g] == nullptr || names[g].empty()) {
+        const auto& path = paths[g];
+        if (path.area <= 0.0f || names[g].empty()) {
             continue;
         }
-        const Anchor anchor = anchor_pixel(map, *largest[g]);
         MapLabel label;
         label.id = static_cast<std::uint32_t>(200000 + g);
         label.kind = LabelKind::Region;
-        label.text = to_upper(utf8_to_utf32(names[g]));
-        label.anchor = {anchor.x, anchor.y, picker.height_at(anchor.x, anchor.y) + 2.0f};
-        label.world_extent = static_cast<float>(std::sqrt(area[g]));
+        label.text = utf8_to_utf32(names[g]);
+        label.anchor = path.middle;
+        label.path_start = path.start;
+        label.path_end = path.end;
+        label.world_extent = std::sqrt(path.area);
         label.width_per_px = measure_text(atlas, label.text, 1.0f);
+        if (complete_surface) {
+            // These are subarcs of mapdata's already checked mainland curve, not
+            // independent anchors in another province or on a detached island.
+            const auto point = [&](float t) {
+                const Vec3 p = path.start * ((1.0f - t) * (1.0f - 2.0f * t)) +
+                               path.middle * (4.0f * t * (1.0f - t)) + path.end * (t * (2.0f * t - 1.0f));
+                return Vec3{p.x, p.y, picker.height_at(p.x, p.y) + 2.0f};
+            };
+            const auto owned = [&](Vec3 p) {
+                if (p.x < 0.0f || p.y < 0.0f || p.x >= static_cast<float>(map.width) ||
+                    p.y >= static_cast<float>(map.height)) {
+                    return false;
+                }
+                const auto province = picker.province_at(p.x, p.y);
+                const auto pixel =
+                    map.index(static_cast<std::uint32_t>(p.x), static_cast<std::uint32_t>(p.y));
+                return province < region_of.size() && region_of[province] == g && map.is_land(pixel);
+            };
+            for (int step = 1; step <= 7; ++step) {
+                for (const float sign : {-1.0f, 1.0f}) {
+                    const float t = 0.5f + sign * static_cast<float>(step) / 16.0f;
+                    const float reach = std::min(t, 1.0f - t);
+                    const LabelTerritoryPath alternative{point(t - reach), point(t), point(t + reach)};
+                    if (owned(alternative.start) && owned(alternative.middle) && owned(alternative.end)) {
+                        label.alternatives.push_back(alternative);
+                    }
+                }
+            }
+        }
         set.labels.push_back(std::move(label));
         ++set.region_labels;
+    }
+    return set;
+}
+
+MapLabelSet make_named_map_labels(const mapdata::MapData& map,
+                                  const HeightfieldPicker& picker,
+                                  const SdfAtlas& atlas,
+                                  std::span<const std::string> province_names,
+                                  std::span<const std::uint16_t> region_of,
+                                  std::span<const std::string> region_names,
+                                  std::span<const mapdata::SettlementSite> seats) {
+    MapLabelSet set = make_province_labels(map, picker, atlas, province_names, seats);
+    MapLabelSet regions = make_region_labels(map, picker, atlas, region_of, region_names);
+    set.region_labels = regions.region_labels;
+    for (MapLabel& label : regions.labels) {
+        set.labels.push_back(std::move(label));
     }
     return set;
 }
@@ -273,26 +359,86 @@ LabelStyle ink_label_style() {
     return s;
 }
 
+LabelTheme legible_label_theme() {
+    LabelTheme theme;
+    theme.province_fill = {1.0f, 0.973f, 0.894f, 1.0f};         // ivory ink
+    theme.province_underlay = {0.045f, 0.097f, 0.085f, 0.75f};  // soft pine-green wash
+    theme.region_fill = {0.056f, 0.083f, 0.075f, 0.93f};
+    theme.province_halo = {0.070f, 0.100f, 0.082f, 0.92f};
+    theme.region_halo = {0.973f, 0.922f, 0.775f, 0.63f};
+    theme.selected_fill = {1.0f, 0.867f, 0.569f, 1.0f};
+    theme.selected_halo = {0.125f, 0.110f, 0.090f, 1.0f};
+    theme.halo_shape = {0.055f, 0.048f};
+    return theme;
+}
+
+LabelStyle legible_label_style() {
+    LabelStyle style;
+    style.province_min_size = 16.0f;
+    style.province_max_size = 19.0f;
+    style.province_min_px = 68.0f;
+    style.province_full_px = 105.0f;
+    style.province_underlay_em = 0.78f;
+    style.region_min_size = 24.0f;
+    style.region_max_size = 69.0f;
+    style.region_spacing_em = 0.085f;
+    style.province_spacing_em = 0.015f;
+    style.province_marker = true;
+    style.marker_em = 0.52f;
+    style.marker_dy_em = 1.05f;
+    style.padding = 6.0f;
+    return style;
+}
+
 LabelLayoutStats
 MapLabelRenderer::draw(const LabelLayoutInput& input, const LabelStyle& style, const LabelTheme& theme) {
-    const LabelLayoutStats stats = layout_labels(labels_.labels, input, style, placed_);
+    LabelLayoutInput placement = input;
+    placement.font_atlas = &atlas_;
+    const LabelLayoutStats stats = layout_labels(labels_.labels, placement, style, placed_);
     quads_.clear();
     const bool have_marker = atlas_.find(kMarkerGlyph) != nullptr;
     for (const PlacedLabel& p : placed_) {
         const bool region = p.label->kind == LabelKind::Region;
+        const bool capital = p.label->seat_rank == mapdata::SettlementRank::Capital;
         Color fill = region ? theme.region_fill : theme.province_fill;
         Color halo = region ? theme.region_halo : theme.province_halo;
+        if (!region && input.highlighted_id != 0 && p.label->id == input.highlighted_id) {
+            fill = theme.selected_fill;
+            halo = theme.selected_halo;
+        }
         fill.a *= p.alpha;
         halo.a *= p.alpha;
+        if (!region && theme.province_underlay.a > 0.0f && style.province_underlay_em > 0.0f) {
+            const float margin = style.province_underlay_em * p.size_px;
+            const float width = p.width_px + 2.0f * margin;
+            const float height = p.size_px * 1.57f;
+            Color wash = theme.province_underlay;
+            wash.a *= p.alpha * (capital ? 1.0f : 0.78f);
+            const TextQuadGeometry field{
+                p.x - width * 0.5f, p.text_y - height * 0.5f, width, height, 0.0f, 0.0f, 1.0f, 1.0f};
+            quads_.push_back({field, wash, {}, std::min(0.48f, margin * 1.18f / width)});
+        }
         geometry_.clear();
         // Centre the text vertically on its line: the baseline sits a bit below it.
         layout_text(
             atlas_, p.label->text, p.size_px, p.x, p.text_y + p.size_px * 0.33f, geometry_, p.spacing_em);
+        const std::size_t letters = geometry_.size();
         if (p.marker_px > 0.0f && have_marker) {
-            layout_text(atlas_, std::u32string_view(&kMarkerGlyph, 1), p.marker_px, p.x, p.y, geometry_);
+            const char32_t glyph =
+                capital && atlas_.find(kCapitalMarkerGlyph) ? kCapitalMarkerGlyph : kMarkerGlyph;
+            layout_text(
+                atlas_, std::u32string_view(&glyph, 1), p.marker_px, p.x + p.marker_dx, p.y, geometry_);
         }
-        for (const TextQuadGeometry& g : geometry_) {
-            quads_.push_back({g, fill, halo});
+        for (std::size_t i = 0; i < geometry_.size(); ++i) {
+            TextQuad q{geometry_[i], fill, halo};
+            if (i >= letters && theme.province_underlay.a > 0.0f) {
+                q.color = theme.selected_fill;
+                q.color.a *= p.alpha;
+            }
+            if (region) {
+                transform_label_glyph(p, q.geometry, q.axis_x, q.axis_y);
+            }
+            quads_.push_back(q);
         }
     }
     if (!quads_.empty()) {

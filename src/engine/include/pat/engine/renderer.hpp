@@ -297,6 +297,11 @@ struct TextQuad {
     TextQuadGeometry geometry;
     Color color{1, 1, 1, 1};
     Color outline{0, 0, 0, 1};
+    /// A positive value draws a soft text underlay with this fraction of its width fading at each end.
+    float underlay_fade = 0.0f;
+    /// Unit vector along the glyph baseline. Rotate about the centre, preserving the atlas UVs.
+    float axis_x = 1.0f;
+    float axis_y = 0.0f;
 };
 
 /// Shape of the halo (the "outline" colour of a TextQuad) around the glyphs, in fractions of the font size.

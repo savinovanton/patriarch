@@ -16,6 +16,7 @@ struct VsIn {
     float2 uv : TEXCOORD0;
     float4 color : COLOR0;
     float4 outline : COLOR1;
+    float fade : TEXCOORD1;
 };
 
 struct VsOut {
@@ -23,6 +24,7 @@ struct VsOut {
     float2 uv : TEXCOORD0;
     float4 color : COLOR0;
     float4 outline : COLOR1;
+    float fade : TEXCOORD1;
 };
 
 VsOut vs_main(VsIn input) {
@@ -31,10 +33,18 @@ VsOut vs_main(VsIn input) {
     o.uv = input.uv;
     o.color = input.color;
     o.outline = input.outline;
+    o.fade = input.fade;
     return o;
 }
 
 float4 ps_main(VsOut input) : SV_Target {
+    // A soft field behind a town is one untextured quad batched with the letters.
+    // Fade its ends over the same physical length for short and long names.
+    if (input.fade > 0.0) {
+        const float2 edge_uv = min(input.uv, 1.0 - input.uv);
+        const float field = smoothstep(0.0, input.fade, edge_uv.x) * smoothstep(0.0, 0.29, edge_uv.y);
+        return float4(input.color.rgb, input.color.a * field);
+    }
     const float d = atlas.Sample(samp, input.uv).r;
     const float smoothing = max(fwidth(d) * 0.75, 0.002);
     const float fill = smoothstep(0.5 - smoothing, 0.5 + smoothing, d);

@@ -20,6 +20,12 @@ struct MapLabelSet {
     std::size_t region_labels = 0;
 };
 
+/// Shared terrain-following anchor for a province's map label and selected UI plate.
+[[nodiscard]] Vec3 province_label_anchor(const mapdata::MapData& map,
+                                         const mapdata::Province& province,
+                                         const HeightfieldPicker& picker,
+                                         std::span<const mapdata::SettlementSite> seats = {});
+
 /// Builds labels for a map: one per province (placed on a pixel that really belongs to the province,
 /// closest to its centroid) and one per region (the provinces are clustered into about sqrt(N) regions).
 /// The names are **placeholder test names** (a pool of Russian toponyms, repeated with numerals) - the real
@@ -34,17 +40,28 @@ struct MapLabelSet {
 [[nodiscard]] MapLabelSet make_province_labels(const mapdata::MapData& map,
                                                const HeightfieldPicker& picker,
                                                const SdfAtlas& atlas,
-                                               std::span<const std::string> names);
+                                               std::span<const std::string> names,
+                                               std::span<const mapdata::SettlementSite> seats = {});
 
 /// Region labels for named groups of provinces (E5-A15: the polities of the start date). `region_of[id]` is
 /// the group of province `id` (0 = none, index 0 is water), `names[g]` the UTF-8 name of group g (empty: no
-/// label). The label stands on the group's largest province and is sized by the group's whole area; names
-/// are set in capitals, like the other region names.
+/// label). Use the main land mass for the baseline, keeping the spelling of the localised names.
+/// Complete maps also prepare owned subarcs for names partly outside the visible map.
 [[nodiscard]] MapLabelSet make_region_labels(const mapdata::MapData& map,
                                              const HeightfieldPicker& picker,
                                              const SdfAtlas& atlas,
                                              std::span<const std::uint16_t> region_of,
                                              std::span<const std::string> names);
+
+/// Combines only supplied historical province and region names, using the existing anchor builders.
+/// Empty or missing names remain absent; no test toponyms are substituted.
+[[nodiscard]] MapLabelSet make_named_map_labels(const mapdata::MapData& map,
+                                                const HeightfieldPicker& picker,
+                                                const SdfAtlas& atlas,
+                                                std::span<const std::string> province_names,
+                                                std::span<const std::uint16_t> region_of,
+                                                std::span<const std::string> region_names,
+                                                std::span<const mapdata::SettlementSite> seats = {});
 
 /// Colours of the labels (E5-A3, docs/dev/map-art-direction.md): the ink of the names, and the halo drawn
 /// around them. The halo is a contrasting underlay for dark ink, or a dark outline for light letters.
@@ -54,6 +71,10 @@ struct LabelTheme {
     Color province_fill{0.97f, 0.95f, 0.88f, 1.0f};
     Color province_halo{0.06f, 0.045f, 0.03f, 0.92f};
     TextHalo halo_shape;  ///< default: a crisp outline
+    Color selected_fill{1.0f, 0.86f, 0.55f, 1.0f};
+    Color selected_halo{0.12f, 0.11f, 0.09f, 1.0f};
+    Color province_underlay{
+        0, 0, 0, 0};  ///< Optional soft field behind a town name, independent of the marker.
 };
 
 /// The original look: cream letters with a dark outline (readable on any terrain; the default, also used
@@ -67,6 +88,11 @@ struct LabelTheme {
 /// The layout that goes with `ink_label_theme()`: region names tracked wide (5 px on 27 px type), a diamond
 /// marker above each province (city) name.
 [[nodiscard]] LabelStyle ink_label_style();
+
+/// Historical names: small ivory towns and larger ink lettering that follows each realm.
+/// Independent of the seasonal terrain palette and political map mode.
+[[nodiscard]] LabelTheme legible_label_theme();
+[[nodiscard]] LabelStyle legible_label_style();
 
 /// Draws the labels of a map: placement per frame, glyph layout and SDF text rendering.
 class MapLabelRenderer {
