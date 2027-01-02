@@ -1,11 +1,14 @@
 #pragma once
 
+#include "pat/mapdata/geo_projection.hpp"
 #include "pat/mapdata/map_data.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <span>
+#include <vector>
 
 // Places on the map that drawing and the UI share: the anchor pixel of a province (labels) and the
 // settlements of the provinces (E5-A11: the towns, ostrogs and slobodas drawn as procedural models).
@@ -21,6 +24,16 @@ struct PixelPoint {
     [[nodiscard]] bool operator==(const PixelPoint&) const = default;
 };
 [[nodiscard]] PixelPoint province_anchor(const MapData& map, const Province& province);
+
+/// A safe country baseline on its largest four-connected landmass, in continuous raster coordinates.
+/// middle lies on the quadratic at t=0.5; it is not a Bezier control. area is all owned land,
+/// or zero when no usable baseline exists. Missing elevation/water layers do not invalidate ownership.
+struct PolityLetteringPath {
+    RasterPoint start{}, middle{}, end{};
+    float area = 0.0f;
+};
+[[nodiscard]] std::vector<PolityLetteringPath>
+polity_lettering(const MapData& map, std::span<const std::uint16_t> region_of, std::size_t region_count);
 
 /// Nearest allowed pixel within a Chebyshev radius; raster order breaks ring ties. Map is validated.
 template <class Accept>

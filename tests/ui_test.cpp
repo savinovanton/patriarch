@@ -140,6 +140,79 @@ struct UiFixture {
 
 }  // namespace
 
+TEST_CASE("UI: activation feedback coalesces nested targets and excludes hover, disabled and repeat") {
+    if (!std::filesystem::exists(arial())) {
+        return;
+    }
+    UiFixture fx("patriarch_ui_activation_feedback");
+    fx.doc->GetElementById("box")->SetInnerRML(
+        R"(<button id="cue" data-ui-sound="paper" style="width: 50dp; height: 30dp; padding: 0dp; margin: 0dp;"><span id="cue-label">Open</span></button>)");
+    fx.ui->update();
+    std::vector<UiContext::Activation> cues;
+    fx.ui->set_activation_handler([&](UiContext::Activation cue) { cues.push_back(cue); });
+    const auto click = [&] {
+        fx.ui->handle_event(event::MouseMove{20, 20, 0, 0});
+        fx.ui->handle_event(event::MouseButton{1, true, 1, 20, 20});
+        fx.ui->handle_event(event::MouseButton{1, false, 1, 20, 20});
+    };
+    fx.ui->handle_event(event::MouseMove{20, 20, 0, 0});
+    fx.ui->handle_event(event::MouseMove{21, 21, 1, 1});
+    CHECK(cues.empty());
+    click();
+    REQUIRE(cues.size() == 1);
+    CHECK(cues.back() == UiContext::Activation::Paper);
+
+    auto* button = fx.doc->GetElementById("cue");
+    button->SetAttribute("disabled", "disabled");
+    click();
+    CHECK(cues.size() == 1);
+    button->RemoveAttribute("disabled");
+    fx.doc->GetElementById("box")->SetClass("is-disabled", true);
+    click();
+    CHECK(cues.size() == 1);
+    fx.doc->GetElementById("box")->SetClass("is-disabled", false);
+    button->SetAttribute("data-ui-sound", "confirm");
+    REQUIRE(button->Focus());
+    fx.ui->handle_event(event::Key{scancode::enter, true, false, 0});
+    REQUIRE(cues.size() == 2);
+    CHECK(cues.back() == UiContext::Activation::Confirm);
+    fx.ui->handle_event(event::Key{scancode::enter, true, true, 0});
+    fx.ui->handle_event(event::Key{scancode::enter, false, false, 0});
+    CHECK(cues.size() == 2);
+
+    struct RejectActivation : Rml::EventListener {
+        UiContext* ui = nullptr;
+        void ProcessEvent(Rml::Event&) override { ui->set_activation_feedback(std::nullopt); }
+    } reject;
+    reject.ui = fx.ui.get();
+    button->AddEventListener(Rml::EventId::Click, &reject);
+    click();
+    CHECK(cues.size() == 2);
+    button->RemoveEventListener(Rml::EventId::Click, &reject);
+    button->SetAttribute("data-ui-sound", "none");
+    click();
+    CHECK(cues.size() == 2);
+    struct AcceptedActivation : Rml::EventListener {
+        UiContext* ui = nullptr;
+        void ProcessEvent(Rml::Event&) override { ui->notify_activation(UiContext::Activation::Speed); }
+    } accepted;
+    accepted.ui = fx.ui.get();
+    button->AddEventListener(Rml::EventId::Click, &accepted);
+    button->AddEventListener(Rml::EventId::Keydown, &accepted);
+    click();
+    REQUIRE(cues.size() == 3);
+    CHECK(cues.back() == UiContext::Activation::Speed);
+    fx.ui->handle_event(event::Key{scancode::enter, true, true, 0});
+    fx.ui->handle_event(event::Key{scancode::enter, false, false, 0});
+    CHECK(cues.size() == 3);
+    button->RemoveEventListener(Rml::EventId::Click, &accepted);
+    button->RemoveEventListener(Rml::EventId::Keydown, &accepted);
+    fx.ui->notify_activation(UiContext::Activation::Pause);
+    REQUIRE(cues.size() == 4);
+    CHECK(cues.back() == UiContext::Activation::Pause);
+    fx.ui->set_activation_handler({});
+}
+
 TEST_CASE("UI: documents render with RmlUi geometry, colours and text") {
     if (!std::filesystem::exists(arial())) {
         MESSAGE("Arial not found, skipping");

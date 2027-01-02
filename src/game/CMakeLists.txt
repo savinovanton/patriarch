@@ -18,6 +18,7 @@ set(game_sources
     include/pat/game/crisis_throne.hpp
     include/pat/game/crisis_view.hpp
     include/pat/game/capture_path.hpp
+    include/pat/game/character_portraits.hpp
     include/pat/game/character_education.hpp
     include/pat/game/court_spending_view.hpp
     include/pat/game/court_context.hpp
@@ -86,6 +87,7 @@ set(game_sources
     crisis_throne.cpp
     crisis_view.cpp
     capture_path.cpp
+    character_portraits.cpp
     character_education.cpp
     court_spending_view.cpp
     court_context.cpp

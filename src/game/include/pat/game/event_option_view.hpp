@@ -14,6 +14,10 @@ namespace pat::data {
 class ContentRegistry;
 }
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::game {
 
 struct EventOptionNames {
@@ -22,6 +26,7 @@ struct EventOptionNames {
     std::span<const loc::Arg> text_args;
     EventEntityResolver entity;
     bool developer_mode = false;  ///< permits AI goals, attention, tiers and commitments in tooltips
+    const content::ScenarioDefinition* campaign = nullptr;
 };
 
 /// One option for the event window. Nullopt means its visibility condition is false or the option no

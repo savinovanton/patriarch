@@ -67,7 +67,7 @@
     <div id="denial" class="warning">{{ denial }}</div>
     <div id="footer-rule"></div>
     <button id="review" class="btn btn-primary" data-if="!confirming" data-attr-disabled="blocked" data-event-click="act('review')">{{ review }}</button>
-    <button id="submit" class="btn btn-primary" data-if="confirming" data-attr-disabled="blocked" data-event-click="act('submit')">{{ submit }}</button>
+    <button id="submit" class="btn btn-primary" data-if="confirming" data-attr-disabled="blocked" data-ui-sound="confirm" data-event-click="act('submit')">{{ submit }}</button>
     <button id="edit" class="btn" data-if="confirming" data-attr-disabled="busy" data-event-click="act('edit')">{{ edit }}</button>
     <button id="close" class="btn" data-event-click="act('close')">{{ close }}</button>
     <div id="cancel-note" data-if="!confirming">{{ cancel_note }}</div>

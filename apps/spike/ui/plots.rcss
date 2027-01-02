@@ -98,12 +98,14 @@
 .plots-left { left: 30dp; width: 620dp; }
 .plots-right { left: 682dp; width: 1022dp; }
 #plots-list-panel, #plots-ledger { left: 30dp; width: 1674dp; }
-#plots-entries, .plots-scroll { height: 478dp; overflow-y: auto; margin-top: 14dp; }
+#plots-entries, .plots-scroll { width: 100%; height: 478dp; overflow-y: auto; margin-top: 14dp; }
 .btn.plots-choice {
-    width: 100%; min-height: 78dp; height: auto; margin-bottom: 12dp;
-    padding: 8dp 15dp; flex-direction: column; justify-content: center; align-items: flex-start;
+    /* A flex form button can shrink to its padding when a scroll port gains a scrollbar. */
+    display: block; width: 100%; min-height: 78dp; height: auto; margin-bottom: 12dp;
+    padding: 8dp 15dp; white-space: normal;
     font-family: $serif; font-size: $type_22; font-weight: normal; text-align: left;
 }
+.btn.plots-choice > span { display: block; width: 100%; }
 .kbd .btn.plots-choice:focus { padding: 7dp 14dp; }
 .btn.plots-selected { border: $stroke_window $green; }
 .plots-choice-score { color: $green; margin-left: 12dp; }

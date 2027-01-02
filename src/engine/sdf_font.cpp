@@ -9,9 +9,11 @@
 #include FT_MODULE_H
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 
 namespace pat::engine {
 
@@ -56,9 +58,9 @@ struct PendingGlyph {
     int y = 0;
 };
 
-/// The synthetic city marker: an outlined diamond as a signed distance field (the distance to a ring, which
-/// the shader fills like any other glyph). Dimensions are fractions of the em size (`font_px`).
-PendingGlyph make_marker_glyph(int font_px, int spread) {
+/// Shared synthetic marker rasterizer: an outlined city diamond or a filled capital star.
+/// Both retain the same em-relative bounds, pen centre and SDF encoding as ordinary glyphs.
+PendingGlyph make_marker_glyph(int font_px, int spread, char32_t codepoint = kMarkerGlyph) {
     constexpr float kHalfDiagonal = 0.42f;  // of the em: the diamond is 0.84 em across
     constexpr float kHalfStroke = 0.04f;    // of the em: a stroke of 0.08 em
     const float em = static_cast<float>(font_px);
@@ -67,19 +69,55 @@ PendingGlyph make_marker_glyph(int font_px, int spread) {
     const float reach = half_diag + half_stroke * 1.4143f + static_cast<float>(spread);
     const int size = static_cast<int>(std::ceil(reach * 2.0f)) + 1;
     PendingGlyph pg;
-    pg.glyph.codepoint = kMarkerGlyph;
+    pg.glyph.codepoint = codepoint;
     pg.glyph.advance = 0.0f;
     pg.bitmap_w = size;
     pg.bitmap_h = size;
     pg.bitmap.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
     const float centre = static_cast<float>(size) * 0.5f;
+    // A north-pointing five-ray star, drawn as one solid silhouette rather than a hollow
+    // ring. Outer radius 0.46 em, inner radius 0.20 em; the existing diamond bounds also
+    // cover its long rays and leave the full SDF spread around them.
+    constexpr std::array<std::array<float, 2>, 10> kStar{{{0.0f, -0.46f},
+                                                          {0.117557f, -0.161803f},
+                                                          {0.437486f, -0.142148f},
+                                                          {0.190211f, 0.061803f},
+                                                          {0.270381f, 0.372148f},
+                                                          {0.0f, 0.20f},
+                                                          {-0.270381f, 0.372148f},
+                                                          {-0.190211f, 0.061803f},
+                                                          {-0.437486f, -0.142148f},
+                                                          {-0.117557f, -0.161803f}}};
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x) {
-            const float dx = std::fabs(static_cast<float>(x) + 0.5f - centre);
-            const float dy = std::fabs(static_cast<float>(y) + 0.5f - centre);
-            const float to_edge = (dx + dy - half_diag) * 0.70711f;  // signed distance to the diamond outline
-            const float ring = std::fabs(to_edge) - half_stroke;     // negative inside the stroke
-            const float v = 0.5f - ring / (2.0f * static_cast<float>(spread));
+            const float sx = static_cast<float>(x) + 0.5f - centre;
+            const float sy = static_cast<float>(y) + 0.5f - centre;
+            float distance = 0.0f;
+            if (codepoint == kCapitalMarkerGlyph) {
+                float nearest_squared = std::numeric_limits<float>::max();
+                bool inside = false;
+                for (std::size_t i = 0, previous = kStar.size() - 1; i < kStar.size(); previous = i++) {
+                    const float ax = kStar[previous][0] * em;
+                    const float ay = kStar[previous][1] * em;
+                    const float ex = kStar[i][0] * em - ax;
+                    const float ey = kStar[i][1] * em - ay;
+                    const float px = sx - ax;
+                    const float py = sy - ay;
+                    const float t = std::clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0.0f, 1.0f);
+                    const float dx = px - t * ex;
+                    const float dy = py - t * ey;
+                    nearest_squared = std::min(nearest_squared, dx * dx + dy * dy);
+                    if ((ay > sy) != (ay + ey > sy) && sx < ax + (sy - ay) * ex / ey)
+                        inside = !inside;
+                }
+                distance = std::sqrt(nearest_squared) * (inside ? -1.0f : 1.0f);
+            } else {
+                const float dx = std::fabs(sx);
+                const float dy = std::fabs(sy);
+                const float to_edge = (dx + dy - half_diag) * 0.70711f;
+                distance = std::fabs(to_edge) - half_stroke;  // negative inside the diamond stroke
+            }
+            const float v = 0.5f - distance / (2.0f * static_cast<float>(spread));
             pg.bitmap[static_cast<std::size_t>(y) * static_cast<std::size_t>(size) +
                       static_cast<std::size_t>(x)] =
                 static_cast<std::uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -105,7 +143,6 @@ int next_pow2(int v) {
 core::Result<SdfAtlas> build_sdf_atlas(const std::filesystem::path& font_file,
                                        const SdfAtlasOptions& options) {
     using R = core::Result<SdfAtlas>;
-
     auto read = core::read_file_bytes(font_file);
     if (!read) {
         return R::err(core::Error{100, "cannot open font " + font_file.generic_string()});
@@ -132,6 +169,8 @@ core::Result<SdfAtlas> build_sdf_atlas(const std::filesystem::path& font_file,
     std::vector<PendingGlyph> pending;
     for (const auto& [first, last] : options.ranges) {
         for (char32_t cp = first; cp <= last; ++cp) {
+            if (options.marker_glyph && (cp == kMarkerGlyph || cp == kCapitalMarkerGlyph))
+                continue;  // Synthetic markers own these code points even if the font supplies them.
             const FT_UInt index = FT_Get_Char_Index(face.face, cp);
             if (index == 0) {
                 continue;  // the font has no such glyph
@@ -166,6 +205,7 @@ core::Result<SdfAtlas> build_sdf_atlas(const std::filesystem::path& font_file,
     }
     if (options.marker_glyph && !pending.empty()) {
         pending.push_back(make_marker_glyph(options.font_px, options.spread));
+        pending.push_back(make_marker_glyph(options.font_px, options.spread, kCapitalMarkerGlyph));
     }
     if (pending.empty()) {
         return R::err(core::Error{104, "the font contains none of the requested glyphs"});

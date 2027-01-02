@@ -156,7 +156,7 @@
             <div class="court-quote-pair" data-for="item : rivals" data-class-court-own="item.mine"><div>{{ item.name }}</div><div>{{ item.value }}</div></div>
         </div>
         <button id="court-revise" class="btn court-footer court-return" data-event-click="act('back')"><span>{{ return_candidates }}</span></button>
-        <button id="court-submit" class="btn btn-action court-footer court-send" data-event-click="act('submit')"
+        <button id="court-submit" class="btn btn-action court-footer court-send" data-ui-sound="confirm" data-event-click="act('submit')"
                 data-class-is-disabled="busy || !can_submit" data-attr-aria-disabled="busy || !can_submit"><span>{{ send }}</span></button>
     </div>
 

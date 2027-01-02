@@ -1,6 +1,7 @@
 // The simulation -> UI bridge (E3-T12): palettes, window data, dates, and the guarantee that readers get
 // consistent snapshots while the simulation thread runs.
 
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/crisis_rules.hpp"
@@ -299,7 +300,7 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     CHECK(world.characters().health[id.index()] == init.health);
 }
 
-TEST_CASE("dynasty character snapshots use prototype portraits only for matching life stages") {
+TEST_CASE("dynasty character snapshots select identity portraits for every sex and life stage") {
     const auto& loc = test::ui_localizer();
     sim::World world(sim::Date::from_ymd(1703, 1, 1), 7);
     REQUIRE(world.enable_dynasty_mode());
@@ -308,17 +309,16 @@ TEST_CASE("dynasty character snapshots use prototype portraits only for matching
     subject.birth_date = sim::Date::from_ymd(1680, 1, 1);
     subject.sex = sim::Sex::Male;
     const auto person = world.create_character(subject);
-    using Portrait = ui::CharacterPortrait;
-    CHECK(game::character_snapshot(loc, world, person).portrait == Portrait::Monogram);
+    CHECK(game::character_snapshot(loc, world, person).portrait_file.empty());
     world.set_character_portrait(person, 1);
-    CHECK(game::character_snapshot(loc, world, person).portrait == Portrait::YoungMan);
+    CHECK(game::character_snapshot(loc, world, person).portrait_file == "portraits/m_prime_0.jpg");
     subject.portrait = 1;
     subject.sex = sim::Sex::Female;
-    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait ==
-          Portrait::YoungWoman);
+    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait_file ==
+          "portraits/f_prime_0.jpg");
     subject.birth_date = sim::Date::from_ymd(1698, 1, 1);
-    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait ==
-          Portrait::Monogram);
+    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait_file ==
+          "portraits/f_child_0.jpg");
 }
 
 TEST_CASE("dynasty character snapshots explain family opinions in the relative's direction") {
@@ -709,4 +709,22 @@ TEST_CASE("dynasty character claim tooltip nests the actual Church contribution 
     CHECK(no_claim.claims.empty());
     CHECK(no_claim.claims_explanation.label.empty());
     CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("Portrait index follows supplied demography and freezes a memorial at its death stage") {
+    sim::World world(sim::Date::from_ymd(1703, 1, 1), 7);
+    REQUIRE(world.enable_dynasty_mode());
+    sim::CharacterInit subject;
+    subject.dynasty = world.create_dynasty(core::StringId(0));
+    subject.birth_date = sim::Date::from_ymd(1686, 1, 2);
+    subject.sex = sim::Sex::Male;
+    subject.portrait = 1;
+    const auto person = world.create_character(subject);
+    auto rules = sim::kDefaultDemography;
+    rules.prime_from = 17;
+    CHECK(game::CharacterPortraitIndex(world).file(person) == "portraits/m_prime_0.jpg");
+    CHECK(game::CharacterPortraitIndex(world, nullptr, rules).file(person) == "portraits/m_adolescent_0.jpg");
+    REQUIRE(world.die(person, sim::CauseOfDeath::Illness));
+    world.advance_day();
+    CHECK(game::CharacterPortraitIndex(world, nullptr, rules).file(person) == "portraits/m_adolescent_0.jpg");
 }

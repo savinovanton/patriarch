@@ -1,7 +1,9 @@
 #include "pat/content/campaign.hpp"
 #include "pat/content/scenario_content.hpp"
+#include "pat/core/bytes.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/game/campaign_menu.hpp"
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/event_log_view.hpp"
 #include "pat/game/family_tree.hpp"
 #include "pat/game/tooltip_view.hpp"
@@ -15,11 +17,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 TEST_CASE("Campaign menu shows the live opening roster, goals and founding options") {
     using namespace pat;
@@ -267,4 +272,186 @@ TEST_CASE("Campaign menu shows the live opening roster, goals and founding optio
     CHECK(std::ranges::any_of(
         entries, [](const auto& entry) { return entry.text == "Иван Петрович Соколин основал новый род."; }));
     check_founder_views(archive, "Иван Петрович Соколин", "Петрович");
+}
+
+TEST_CASE("Campaign portraits are unique for all 103 opening identities and match house selection") {
+    using namespace pat;
+    const std::filesystem::path data_root(PATRIARCH_DATA_DIR);
+    const data::DirectorySource source(data_root);
+    const auto strings = loc::load_localization(source);
+    REQUIRE(strings.ok());
+    const auto prepared = content::prepare_campaign(data_root, 7, std::nullopt, nullptr);
+    REQUIRE(prepared.has_value());
+    const auto& campaign = prepared.value();
+    REQUIRE(campaign.definition != nullptr);
+    const auto& definition = *campaign.definition;
+    const auto& world = campaign.world;
+    const auto hash = world.compute_hash();
+    const auto rng = world.rng().save();
+    core::ByteWriter before;
+    world.save_state(before);
+    const game::CharacterPortraitIndex portraits(world, &definition);
+    std::set<std::string> files;
+    REQUIRE(world.living().size() == 103);
+    for (const auto person : world.living()) {
+        const auto& file = portraits.file(person);
+        CAPTURE(person.value());
+        CAPTURE(file);
+        REQUIRE_FALSE(file.empty());
+        CHECK(files.insert(file).second);
+        CHECK(std::filesystem::is_regular_file(std::filesystem::path(PATRIARCH_ASSETS_DIR) /
+                                               "ui/patriarch/art" / file));
+    }
+    CHECK(files.size() == 103);
+    const auto menu = game::menu_new_game_from_scenario(definition, world, strings.localizer);
+    for (const auto& house : menu.houses) {
+        const auto person = std::ranges::find_if(world.living(), [&](sim::CharacterId id) {
+            return game::campaign_person_name(definition, world, id, strings.localizer) == house.head;
+        });
+        REQUIRE(person != world.living().end());
+        CHECK(house.portrait == portraits.file(*person));
+        const auto card = game::character_snapshot(strings.localizer,
+                                                   world,
+                                                   *person,
+                                                   nullptr,
+                                                   sim::kDefaultDemography,
+                                                   nullptr,
+                                                   nullptr,
+                                                   nullptr,
+                                                   &definition);
+        CHECK(card.portrait_file == house.portrait);
+    }
+    // Query order is a presentation choice, not an input to portrait assignment.
+    for (auto it = world.living().rbegin(); it != world.living().rend(); ++it)
+        CHECK(files.contains(portraits.file(*it)));
+    CHECK(world.compute_hash() == hash);
+    CHECK(world.rng().save() == rng);
+    core::ByteWriter after;
+    world.save_state(after);
+    CHECK(before.data() == after.data());
+
+    auto changed = world;
+    const auto deceased = world.living().front();
+    REQUIRE(changed.die(deceased, sim::CauseOfDeath::Illness));
+    sim::CharacterInit child;
+    child.dynasty = changed.characters().dynasty[deceased.index()];
+    child.birth_date = changed.today();
+    child.portrait = 1;
+    const auto newborn = changed.create_character(child);
+    REQUIRE(newborn.valid());
+    const game::CharacterPortraitIndex updated(changed, &definition);
+    for (const auto person : world.living())
+        CHECK(updated.file(person) == portraits.file(person));
+    CHECK_FALSE(updated.file(newborn).empty());
+    core::ByteWriter saved;
+    changed.save_state(saved);
+    core::ByteReader input(saved.data());
+    const auto loaded = sim::World::load_state(input);
+    REQUIRE(loaded.has_value());
+    const game::CharacterPortraitIndex restored(loaded.value(), &definition);
+    for (const auto person : world.living())
+        CHECK(restored.file(person) == portraits.file(person));
+    CHECK(restored.file(newborn) == updated.file(newborn));
+}
+
+TEST_CASE("Campaign portrait filenames cover every sex and life stage without padded ordinals") {
+    using namespace pat;
+    const auto today = sim::Date::from_ymd(1703, 1, 1);
+    sim::World world(today, 7);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(core::StringId(0));
+    const int ages[] = {0, 7, 16, 51, 66};
+    const char* stages[] = {"child", "adolescent", "prime", "mature", "elder"};
+    const int counts[] = {8, 8, 50, 8, 8};
+    std::vector<std::pair<sim::CharacterId, std::string>> expected;
+    for (const auto sex : {sim::Sex::Male, sim::Sex::Female}) {
+        for (int stage = 0; stage < 5; ++stage) {
+            sim::CharacterInit person;
+            person.dynasty = house;
+            person.sex = sex;
+            person.birth_date = sim::Date::from_ymd(1703 - ages[stage], 1, 1);
+            person.portrait = 1;
+            const std::string prefix =
+                std::string("portraits/") + (sex == sim::Sex::Male ? "m_" : "f_") + stages[stage] + "_";
+            expected.emplace_back(world.create_character(person), prefix + "0.jpg");
+            for (int ordinal = 0; ordinal < counts[stage]; ++ordinal) {
+                const auto file = prefix + std::to_string(ordinal) + ".jpg";
+                CAPTURE(file);
+                CHECK(std::filesystem::is_regular_file(std::filesystem::path(PATRIARCH_ASSETS_DIR) /
+                                                       "ui/patriarch/art" / file));
+            }
+        }
+    }
+    const game::CharacterPortraitIndex portraits(world);
+    for (const auto& [person, file] : expected)
+        CHECK(portraits.file(person) == file);
+    CHECK(portraits.file({}).empty());
+    CHECK(portraits.file(sim::CharacterId(999999)).empty());
+}
+
+TEST_CASE("Campaign portraits reserve distinct destination blocks when starting cohorts age together") {
+    using namespace pat;
+    const auto start = sim::Date::from_ymd(1703, 1, 1);
+    sim::World world(start, 7);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(core::StringId(0));
+    constexpr std::array ages{6, 15, 20, 50, 55, 65, 70};
+    std::vector<sim::CharacterId> people;
+    for (const auto sex : {sim::Sex::Male, sim::Sex::Female}) {
+        for (const int age : ages) {
+            sim::CharacterInit person;
+            person.dynasty = house;
+            person.sex = sex;
+            person.birth_date = sim::Date::from_ymd(1703 - age, 1, 1);
+            person.portrait = 1;
+            people.push_back(world.create_character(person));
+            REQUIRE(people.back().valid());
+        }
+    }
+    const game::CharacterPortraitIndex opening(world);
+    constexpr std::array initial_files{
+        "child_0", "adolescent_0", "prime_0", "prime_1", "mature_0", "mature_1", "elder_0"};
+    constexpr std::array aged_files{
+        "prime_3", "prime_2", "prime_0", "mature_3", "mature_0", "elder_2", "elder_0"};
+    // Calendar advancement changes age only; no demography system or random process is run.
+    const auto later = sim::Date::from_ymd(1713, 1, 1);
+    while (world.today() < later)
+        (void)world.advance_day();
+    const game::CharacterPortraitIndex aged(world);
+    std::set<std::string> assigned;
+    for (std::size_t sex = 0; sex < 2; ++sex) {
+        const auto prefix = std::string("portraits/") + (sex == 0 ? "m_" : "f_");
+        for (std::size_t cohort = 0; cohort < ages.size(); ++cohort) {
+            const auto person = people[sex * ages.size() + cohort];
+            CHECK(opening.file(person) == prefix + initial_files[cohort] + ".jpg");
+            CHECK(aged.file(person) == prefix + aged_files[cohort] + ".jpg");
+            CHECK(assigned.insert(aged.file(person)).second);
+        }
+    }
+    // All three younger starting cohorts now share prime, while mature and elder also merge.
+    // Their independent zero ordinals must not collide while their reserved blocks fit the pool.
+    CHECK(assigned.size() == people.size());
+    REQUIRE(world.die(people[6], sim::CauseOfDeath::Illness));
+    for (const auto sex : {sim::Sex::Male, sim::Sex::Female}) {
+        sim::CharacterInit child;
+        child.dynasty = house;
+        child.sex = sex;
+        child.birth_date = world.today();
+        child.portrait = 1;
+        people.push_back(world.create_character(child));
+        REQUIRE(people.back().valid());
+    }
+    const game::CharacterPortraitIndex changed(world);
+    for (std::size_t i = 0; i < 2 * ages.size(); ++i)
+        CHECK(changed.file(people[i]) == aged.file(people[i]));
+    CHECK(changed.file(people[14]) == "portraits/m_child_1.jpg");
+    CHECK(changed.file(people[15]) == "portraits/f_child_1.jpg");
+    core::ByteWriter saved;
+    world.save_state(saved);
+    core::ByteReader input(saved.data());
+    const auto loaded = sim::World::load_state(input);
+    REQUIRE(loaded.has_value());
+    const game::CharacterPortraitIndex restored(loaded.value());
+    for (const auto person : people)
+        CHECK(restored.file(person) == changed.file(person));
 }

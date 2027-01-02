@@ -9,6 +9,8 @@
 // V = vsync, F5 = reload shaders, F11 = fullscreen, Esc = quit.
 
 #include "live_event_demo.hpp"
+#include "campaign_shortcuts.hpp"
+#include "launch_sequence.hpp"
 #include "pause_session.hpp"
 #include "army_windows.hpp"
 #include "treasury_windows.hpp"
@@ -196,6 +198,7 @@ struct SaveFrameBenchOptions {
 
 struct Options {
     std::int64_t max_frames = -1;  // -1: run until closed
+    bool windowed = false;         // --windowed: keep the launch scene and game in a window
     bool hidden = false;           // hidden window + offscreen software renderer (headless smoke run)
     bool no_vsync = false;
     float user_ui_scale = 1.0f;    // multiplies the OS display scale (--ui-scale 2 to test 200%)
@@ -284,6 +287,8 @@ bool parse_options(int argc, char** argv, Options& out) {
         const std::string arg = argv[i];
         if (arg == "--frames" && i + 1 < argc) {
             out.max_frames = std::atoll(argv[++i]);
+        } else if (arg == "--windowed") {
+            out.windowed = true;
         } else if (arg == "--hidden") {
             out.hidden = true;
         } else if (arg == "--no-vsync") {
@@ -592,7 +597,7 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1|dynasty|succession|boyar_plot] [--data DIR] [--map FILE | --gen WxH]\n"
-                         "                       [--provinces N (demo)] [--dev (m1, boyar_plot, F6)] [--frames N] [--hidden]\n"
+                         "                       [--provinces N (demo)] [--dev (m1, boyar_plot, F6)] [--frames N] [--hidden] [--windowed]\n"
                          "                       [--bench-save INPUT OUTPUT --offscreen WxH]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
@@ -1186,6 +1191,17 @@ int main(int argc, char** argv) {
         }
     }
 
+    pat::spike::LaunchDesc launch_desc;
+    launch_desc.enabled = pat::spike::has_launch_sequence({
+        opt.hidden, opt.offscreen_w > 0, opt.capture, !opt.shot_file.empty(),
+        opt.bench || opt.bench_save.has_value(), opt.max_frames >= 0, opt.no_ui});
+    launch_desc.fullscreen = !opt.windowed;
+    launch_desc.art_directory = PATRIARCH_SPIKE_ART_DIR;
+    launch_desc.font_directory = PATRIARCH_SPIKE_FONT_DIR;
+    launch_desc.data_directory = opt.data_root;
+    launch_desc.language = opt.lang.empty() ? "ru" : opt.lang;
+    pat::spike::LaunchSequence launch(std::move(launch_desc));
+
     // ---- settings (E13-T09): read before the window opens; a headless run reads nothing unless --user-dir is given
     std::filesystem::path settings_path;
     pat::ui::SettingsFile settings_file;
@@ -1289,6 +1305,10 @@ int main(int argc, char** argv) {
         gp.province_count = family_world ? static_cast<std::uint32_t>(family_world->provinces().size())
                                          : opt.hidden ? std::min<std::uint32_t>(opt.provinces, 120) : opt.provinces;
         map = mapdata::generate_map(gp);
+    }
+
+    if (launch.cancelled()) {
+        return 0;
     }
 
     // Province keys of a PMD2 map (empty for PMD1 and generated maps): the M1 scenario binds its
@@ -1401,13 +1421,20 @@ int main(int argc, char** argv) {
         opt.sim_speed = 5;  // benchmark the UI while the simulation runs at speed 5 (US-3.5)
     }
 
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Renderer);
+
     // ---- window, renderer, map view
     WindowDesc desc;
     desc.title = campaign ? "PATRIARCH | M1" : succession ? "PATRIARCH | Closed Alpha" : "Patriarch - spike";
     const bool offscreen = opt.offscreen_w > 0;
     desc.hidden = opt.hidden || offscreen;
-    desc.fullscreen = !desc.hidden && !capturing && opt.shot_file.empty() && !opt.bench;
-    auto created = Window::create(desc);
+    desc.fullscreen = !opt.windowed && !desc.hidden && !capturing && opt.shot_file.empty() && !opt.bench;
+    WindowDesc initial_desc = desc;
+    initial_desc.hidden = desc.hidden || launch.enabled();
+    auto created = Window::create(initial_desc);
     if (!created) {
         PAT_LOG_ERROR("spike", "{}", created.error().message);
         return 1;
@@ -1494,6 +1521,7 @@ int main(int argc, char** argv) {
     // on a generated one.
     std::vector<mapdata::SettlementSite> settlements;
     std::vector<mapdata::CityLandmark> landmarks;
+    bool map_georeferenced = false;
     {
         const auto t_towns = std::chrono::steady_clock::now();
         const auto& keys = map_keys;
@@ -1503,6 +1531,7 @@ int main(int argc, char** argv) {
             if (auto g = mapdata::load_map_georef(opt.map_file)) {
                 if (auto created_projection = mapdata::GeoProjection::create(g.value())) {
                     projection.emplace(created_projection.value());
+                    map_georeferenced = true;
                 }
             }
             if (!keys.empty()) {
@@ -1603,7 +1632,20 @@ int main(int argc, char** argv) {
         }
         PAT_LOG_INFO("spike", "roads: {} routed, {} unrouted", roads.roads.size(), roads.unrouted.size());
     }
+    const bool interactive_camera = !capturing && !opt.bench && !opt.bench_save && !desc.hidden &&
+                                    opt.shot_file.empty() && opt.ui_scene.empty();
+    const bool complete_geo_map = !opt.map_file.empty() && map_georeferenced && polities.active() &&
+                                  !map.province_list.empty() &&
+                                  std::all_of(map.province_list.begin(), map.province_list.end(),
+                                              [&](const mapdata::Province& province) {
+                                                  return province.id > 0 && province.id <= map_keys.size() &&
+                                                         !map_keys[province.id - 1].empty();
+                                              });
     MapViewDesc view_desc;
+    if (interactive_camera && complete_geo_map) {
+        view_desc.desk_texture = std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR).parent_path() /
+                                 "art" / "cartographer_oak.jpg";
+    }
     view_desc.lock_scenery = opt.capture && opt.lock_scenery;
     view_desc.rivers = rivers;
     view_desc.roads = roads.roads;
@@ -1631,14 +1673,31 @@ int main(int argc, char** argv) {
     limits.min_distance = 18.0f;
     limits.near_style_distance = 60.0f;
     limits.max_distance = std::max(geometry.width, geometry.height) * 1.1f;
-    const bool interactive_camera = !capturing && !opt.bench && !opt.bench_save && !desc.hidden &&
-                                    opt.shot_file.empty() && opt.ui_scene.empty();
     if (interactive_camera) {
-        limits.limit_gameplay_zoom();
+        // All polity extents remain authoritative for the far zoom, independent of physical panning.
+        CameraBounds bounds{geometry.width, geometry.height, 0.0f, 0.0f};
+        if (polities.active()) {
+            for (const mapdata::Province& province : map.province_list) {
+                if (polities.polity_of(province.id) != nullptr && province.area_px > 0) {
+                    bounds.min_x = std::min(bounds.min_x, static_cast<float>(province.min_x));
+                    bounds.min_y = std::min(bounds.min_y, static_cast<float>(province.min_y));
+                    bounds.max_x = std::max(bounds.max_x, static_cast<float>(province.max_x) + 1.0f);
+                    bounds.max_y = std::max(bounds.max_y, static_cast<float>(province.max_y) + 1.0f);
+                }
+            }
+        }
+        limits.limit_gameplay_zoom(bounds);
+        if (complete_geo_map && bounds.valid()) {
+            // Full real geography includes neutral shores, sea and remote islands. Captures,
+            // incomplete real maps and generated maps retain their original navigation behavior.
+            limits.geographic_bounds = {0.0f, 0.0f, geometry.width, geometry.height};
+        }
     }
     OrbitCamera camera(limits);
+    camera.set_viewport_aspect(static_cast<float>(std::max(rdesc.size.w, 1)) /
+                               static_cast<float>(std::max(rdesc.size.h, 1)));
     camera.set_focus(geometry.width * 0.5f, geometry.height * 0.5f);
-    camera.set_distance(geometry.width * 0.62f);  // clamped to the regional view during play
+    camera.set_distance(geometry.width * 0.62f);  // clamped to the gameplay extent during play
     view->set_mode(static_cast<MapMode>(opt.start_mode));
     if (opt.view_dist > 0.0f) {
         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
@@ -1648,6 +1707,11 @@ int main(int argc, char** argv) {
     if (opt.view_tilt_deg != 0.0f) {
         camera.rotate(0.0f, opt.view_tilt_deg * (3.14159265f / 180.0f));
     }
+
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Interface);
 
     // ---- loop state
     FrameClock clock;
@@ -1690,23 +1754,36 @@ int main(int argc, char** argv) {
 
     // ---- UI overlay (RmlUi) and map labels use the game fonts from assets/fonts (PT Serif, PT Sans Caption; OFL-1.1).
     const std::filesystem::path font_dir = PATRIARCH_SPIKE_FONT_DIR;
-    // ---- map labels: SDF text from PT Serif (Regular with the winter style, Bold without)
+    // ---- map labels: PT Serif, with a fitted line for each historical realm.
     std::unique_ptr<MapLabelRenderer> labels;
     bool labels_on = true;
     LabelLayoutStats label_stats;
     std::size_t label_min = ~static_cast<std::size_t>(0);
     std::size_t label_max = 0;
-    // The winter art direction (E5-A3) sets the names in the ink of the concept: PT Serif Regular, dark over a
-    // soft light underlay, region names tracked wide, cities with a diamond. Without the style: cream letters.
+    // Generated test maps retain the earlier winter ink/cream styles. Historical names share one
+    // legible palette, independent of snow, terrain colours and political mode.
     const bool ink_labels = opt.style.winter > 0.0f;
-    const LabelStyle label_style = ink_labels ? ink_label_style() : LabelStyle{};
-    const LabelTheme label_theme = ink_labels ? ink_label_theme() : cream_label_theme();
+    const bool historical_labels = named_registry || polities.active();
+    const LabelStyle label_style = historical_labels ? legible_label_style()
+                                                    : ink_labels ? ink_label_style() : LabelStyle{};
+    const LabelTheme label_theme = historical_labels ? legible_label_theme()
+                                                    : ink_labels ? ink_label_theme() : cream_label_theme();
+    const auto historical_label_set = [&](const SdfAtlas& atlas) {
+        std::vector<std::string> region_names(polities.polities.size() + 1);
+        for (std::size_t k = 0; k < polities.polities.size(); ++k) {
+            region_names[k + 1] = ui_loc.format(polities.polities[k].name_key);
+        }
+        return make_named_map_labels(map, picker, atlas,
+                                     named_registry ? m1_province_names() : std::span<const std::string>{},
+                                     polities.province_polity, region_names, settlements);
+    };
     std::vector<double> label_cpu_ms;  // --bench: CPU time of the label pass (layout + quad recording) per frame
     // Capture mode (E5-A14): the test labels of the generated demo map are a debugging aid, not map content.
     const bool want_labels = !opt.no_labels && (opt.labels_mode == 1 || (opt.labels_mode < 0 && !(opt.capture && !m1)));
     if (want_labels) {
         const std::filesystem::path label_font =
-            font_dir / "pt-serif" / (ink_labels ? "PT_Serif-Web-Regular.ttf" : "PT_Serif-Web-Bold.ttf");
+            font_dir / "pt-serif" / (ink_labels || historical_labels ? "PT_Serif-Web-Regular.ttf"
+                                                                    : "PT_Serif-Web-Bold.ttf");
         for (const std::filesystem::path& font : std::vector<std::filesystem::path>{label_font}) {
             if (!std::filesystem::exists(font)) {
                 continue;
@@ -1717,15 +1794,8 @@ int main(int argc, char** argv) {
                 break;
             }
             MapLabelSet set;
-            if (named_registry) {
-                set = make_province_labels(map, picker, atlas.value(), m1_province_names());
-            } else if (polities.active()) {
-                // Names of the polities of 1703 from the string tables (data/loc/<language>/history.pd).
-                std::vector<std::string> names(polities.polities.size() + 1);
-                for (std::size_t k = 0; k < polities.polities.size(); ++k) {
-                    names[k + 1] = ui_loc.format(polities.polities[k].name_key);
-                }
-                set = make_region_labels(map, picker, atlas.value(), polities.province_polity, names);
+            if (historical_labels) {
+                set = historical_label_set(atlas.value());
             } else {
                 set = make_test_map_labels(map, geometry, picker, atlas.value());
             }
@@ -1881,6 +1951,8 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
     bool province_open = false;
     std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
+    std::uint16_t plate_anchor_id = 0;
+    std::optional<Vec3> plate_world_anchor;  // map geometry is fixed; do not rescan concave provinces every frame
     bool province_dirty = true;
     std::uint64_t province_seen_version = ~static_cast<std::uint64_t>(0);
     const auto province_default_rules = pat::sim::economy::EconomyRules::defaults();
@@ -1937,16 +2009,25 @@ int main(int argc, char** argv) {
     };
     const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {},
                                      const std::shared_ptr<const pat::sim::World>& before_orders = {}) {
-        if (decision_sent || !runner || reviewing_order() != static_cast<bool>(before_orders)) {
+        const auto reject = [&] {
+            if (ui) {
+                ui->set_activation_feedback(std::nullopt);
+            }
             return false;
+        };
+        if (decision_sent || !runner || reviewing_order() != static_cast<bool>(before_orders)) {
+            return reject();
         }
         auto future = before_orders ? runner->submit_reviewed_decision(command, before_orders)
                                     : runner->submit_decision(command);
         if (!future.valid()) {
-            return false;
+            return reject();
         }
         // Block save/restore until the exact command has crossed a simulation boundary.
         decision_sent.emplace(PendingDecision{std::move(future), std::move(done)});
+        if (ui) {
+            ui->notify_activation(UiContext::Activation::Confirm);
+        }
         return true;
     };
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
@@ -1955,12 +2036,12 @@ int main(int argc, char** argv) {
 #endif
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
     std::unique_ptr<MenuMusic> menu_music;
-    bool menu_music_visible = false;
     const auto menu_music_volume = [&window](const pat::ui::SettingsModel& volume) {
         return MenuMusic::Volume{volume.master_volume,
                                  volume.music_volume,
                                  volume.mute_unfocused,
-                                 window.has_input_focus()};
+                                 window.has_input_focus(),
+                                 volume.interface_volume};
     };
     std::int64_t menu_quit_deadline_ns = 0;
     std::unique_ptr<pat::game::MenuRestore> menu_restore;
@@ -1969,6 +2050,11 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::game::LoadResult> prepared_save;
     std::unique_ptr<pat::ui::MenuWindow> menu;            // likewise: the start menu (--menu), UI-D12
     std::unique_ptr<pat::spike::PauseSession> pause_session;
+    const auto play_interface_sound = [&](UiContext::Activation activation) {
+        if (ui) {
+            ui->notify_activation(activation);
+        }
+    };
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
     std::unique_ptr<pat::ui::MapOverlays> overlays;  // likewise: season badge, realm caption, plate, minimap
     std::string succession_region;
@@ -2196,6 +2282,7 @@ int main(int argc, char** argv) {
     };
     const auto economy_options = [&](const pat::sim::World& world) {
         pat::game::EconomyViewOptions options;
+        options.campaign = campaign_definition;
         options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
             if (succession)
                 return pat::game::succession_holding_name(ui_loc, province_id);
@@ -2459,6 +2546,24 @@ int main(int argc, char** argv) {
             return 1;
         }
         ui = std::move(ui_result).value();
+        ui->set_activation_handler([&](UiContext::Activation activation) {
+            if (!menu_music) {
+                return;
+            }
+            // Read after the action: Apply/Cancel and live slider previews affect this cue too.
+            const auto& volume = menu && menu->visible() ? menu->pending_settings() : settings_file.model;
+            menu_music->set_volume(menu_music_volume(volume));
+            MenuMusic::Sound sound = MenuMusic::Sound::Click;
+            switch (activation) {
+                case UiContext::Activation::Click: sound = MenuMusic::Sound::Click; break;
+                case UiContext::Activation::Paper: sound = MenuMusic::Sound::Paper; break;
+                case UiContext::Activation::Confirm: sound = MenuMusic::Sound::Confirm; break;
+                case UiContext::Activation::Pause: sound = MenuMusic::Sound::Pause; break;
+                case UiContext::Activation::Resume: sound = MenuMusic::Sound::Resume; break;
+                case UiContext::Activation::Speed: sound = MenuMusic::Sound::Speed; break;
+            }
+            menu_music->play(sound);
+        });
         // The theme "Rodovaya kantselyariya": stylesheets use tokens of data/ui/theme.pd (docs/dev/ui-design.md).
         auto theme = pat::ui::load_theme(opt.data_root / "ui" / "theme.pd");
         if (!theme) {
@@ -2608,8 +2713,9 @@ int main(int argc, char** argv) {
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
                                       &reviewing_order, &agenda_open, &refresh_agenda, &open_court, &open_player_journal,
-                                      &open_army, &before_campaign_sheet](const std::string& key) {
+                                      &open_army, &before_campaign_sheet, &ui, &play_interface_sound](const std::string& key) {
                     if (before_campaign_sheet || decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
+                        ui->set_activation_feedback(std::nullopt);
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2634,16 +2740,24 @@ int main(int argc, char** argv) {
                     } else if (key == "dynasty") {
                         show_family({});
                     }
+                    if (key != "system" || !pause_session) {
+                        play_interface_sound(UiContext::Activation::Paper);
+                    }
                     PAT_LOG_INFO("spike", "navigation: {}", key);
                 });
                 IMapView* map_view = view.get();
                 h->set_mode_available("political", true);
                 h->set_mode_available("relief", true);
                 h->set_map_mode(opt.start_mode == static_cast<int>(MapMode::Terrain) ? "relief" : "political");
-                hud->set_mode_handler([h, map_view](const std::string& key) {
+                hud->set_mode_handler([h, map_view, &ui, &play_interface_sound](const std::string& key) {
+                    if (h->map_mode() == key) {
+                        ui->set_activation_feedback(std::nullopt);
+                        return;
+                    }
                     map_view->set_mode(key == "relief" ? MapMode::Terrain
                                               : key == "stability" ? MapMode::Mood : MapMode::Owners);
                     h->set_map_mode(key);
+                    play_interface_sound(UiContext::Activation::Click);
                 });
             } else {
                 PAT_LOG_WARN("spike", "HUD: {}", hud_result.error().message);
@@ -2755,7 +2869,8 @@ int main(int argc, char** argv) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
                 time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, &before_campaign_sheet,
-                                             &court_windows, &open_court, &world_snapshot, &decision_sent, &summary, tb](int speed) {
+                                             &court_windows, &open_court, &world_snapshot, &decision_sent, &summary,
+                                             &play_interface_sound, tb](int speed) {
                     if (before_campaign_sheet || (summary && summary->visible()) || story_pause ||
                         reviewing_order() || (marriage && marriage->visible())) {
                         return;
@@ -2770,8 +2885,15 @@ int main(int argc, char** argv) {
                             return;
                         }
                     }
-                    runner->set_speed(static_cast<pat::sim::Speed>(speed));
+                    const auto previous = runner->speed();
+                    const auto next = static_cast<pat::sim::Speed>(speed);
+                    runner->set_speed(next);
                     tb->set_speed(speed);
+                    if (previous != next) {
+                        play_interface_sound(next == pat::sim::Speed::Paused ? UiContext::Activation::Pause
+                                             : previous == pat::sim::Speed::Paused ? UiContext::Activation::Resume
+                                                                                 : UiContext::Activation::Speed);
+                    }
                 });
             } else {
                 PAT_LOG_WARN("spike", "time bar: {}", bar.error().message);
@@ -2883,6 +3005,7 @@ int main(int argc, char** argv) {
                 event_window->set_close_on_choice(!family_play);
                 event_window->set_choice_handler([&, tb, before](std::size_t index) {
                     if (family_play) {
+                        ui->set_activation_feedback(std::nullopt);
                         if (!decision || decision_sent || index >= decision->commands.size()) {
                             return;
                         }
@@ -2899,6 +3022,7 @@ int main(int argc, char** argv) {
                         decision.reset();
                         if (inspect && !quit_after_decision) {
                             show_family({});
+                            play_interface_sound(UiContext::Activation::Paper);
                         }
                     }
                     if (*before != 0 && tb != nullptr) {
@@ -3094,6 +3218,11 @@ int main(int argc, char** argv) {
                                 province->show(false);
                             }
                             if (family_default_view) {
+                                // The angled menu backdrop ends here. Start a fresh geographic
+                                // session north-up and leave subsequent turns to the player.
+                                if (interactive_camera && complete_geo_map) {
+                                    camera.set_yaw(0.0f);
+                                }
                                 const auto owned =
                                     world_snapshot->provinces_of(pat::game::viewpoint_dynasty(*world_snapshot));
                                 if (!owned.empty()) {
@@ -3176,6 +3305,9 @@ int main(int argc, char** argv) {
                         pause_session = std::make_unique<pat::spike::PauseSession>(
                             std::move(pause).value(), *menu, *menu_restore, runner, saves, ui_loc,
                             named_registry, [&running] { running = false; }, campaign_definition);
+                        pause_session->set_pause_handler([&](bool paused) {
+                            play_interface_sound(paused ? UiContext::Activation::Pause : UiContext::Activation::Resume);
+                        });
                         if (hud) {
                             hud->set_nav_available("system", true);
                         }
@@ -3185,12 +3317,15 @@ int main(int argc, char** argv) {
                 }
                 if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
                     auto music = MenuMusic::create(
-                        std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                        MenuMusic::Assets{
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "beyond-the-river.opus",
+                            std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR).parent_path() / "sfx"},
                         menu_music_volume(settings));
                     if (music) {
                         menu_music = std::move(music).value();
                     } else {
-                        PAT_LOG_WARN("spike", "menu music: {}", music.error().message);
+                        PAT_LOG_WARN("spike", "audio: {}", music.error().message);
                     }
                 }
             } else {
@@ -3284,7 +3419,8 @@ int main(int argc, char** argv) {
                  [&](bool paused) {
                      leave_campaign_sheet(paused ? CourtWindows::Exit::StayPaused : CourtWindows::Exit::RestoreSpeed);
                  },
-                 map.province_list.size(), map_to_world, focus_province});
+                 map.province_list.size(), map_to_world, focus_province,
+                 std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR).parent_path() / "art"});
             if (!army_result) {
                 PAT_LOG_ERROR("spike", "army: {}", army_result.error().message);
                 return 1;
@@ -3701,7 +3837,7 @@ int main(int argc, char** argv) {
             }
             seen_version = ~static_cast<std::uint64_t>(0);  // writes the date again
             if (labels && names_changed) {
-                labels->replace_labels(make_province_labels(map, picker, labels->atlas(), m1_province_names()));
+                labels->replace_labels(historical_label_set(labels->atlas()));
             }
         });
     }
@@ -3797,19 +3933,27 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         menu->press_item("continue");
     }
+    if (launch.cancelled()) {
+        return 0;
+    }
+    launch.set_stage(pat::spike::LaunchStage::Menu);
+    bool launch_frame_pending = launch.enabled();
+    pat::spike::CampaignShortcuts campaign_shortcuts;
     while (running) {
+        if (launch.cancelled()) {
+            break;
+        }
         const std::int64_t frame_start = now_ns();
         if (save_frame_bench && !save_frame_bench->begin_frame(frame_start)) {
             break;
         }
         if (menu_music) {
             const bool visible = menu->visible() && !(pause_session && pause_session->active());
-            const auto& volume = visible ? menu->pending_settings() : menu->settings();
+            const auto& volume = menu->visible() ? menu->pending_settings() : menu->settings();
             menu_music->set_volume(menu_music_volume(volume));
-            if (visible != menu_music_visible) {
-                menu_music->set_menu_visible(visible);
-                menu_music_visible = visible;
-            }
+            menu_music->set_scene(menu_quit_deadline_ns != 0 ? MenuMusic::Scene::Stopped
+                                 : visible ? MenuMusic::Scene::Menu
+                                 : runner ? MenuMusic::Scene::Campaign : MenuMusic::Scene::Stopped);
             if (menu_quit_deadline_ns != 0 &&
                 (frame_start >= menu_quit_deadline_ns || !menu_music->playing())) {
                 break;
@@ -3844,6 +3988,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const float width_px = static_cast<float>(std::max(px.w, 1));
         const float height_px = static_cast<float>(std::max(px.h, 1));
         const float aspect = width_px / height_px;
+        camera.set_viewport_aspect(aspect);
         // Capture mode steps by the frame rate of the video, never by the real clock: the same flight gives the same frames.
         const float frame_dt = capturing ? 1.0f / static_cast<float>(opt.capture_fps)
                                          : std::clamp(static_cast<float>(frame_start - last_frame_ns) * 1e-9f, 0.0001f, 0.1f);
@@ -3876,7 +4021,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 quit_after_decision = true;
                 continue;
             }
-            // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
+            // Campaign pause is routed before RmlUi; other consumed UI events never reach the map.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
             // A key or click that closed a modal still belongs to it. Never replay it on the map.
@@ -3886,6 +4031,24 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (const auto* move = std::get_if<event::MouseMove>(&e)) {
                 cursor_x = move->x;
                 cursor_y = move->y;
+            }
+            if (const auto* focus = std::get_if<event::FocusChanged>(&e); focus && !focus->gained) {
+                key_w = key_a = key_s = key_d = key_q = key_e = false;
+                if (left_down)
+                    camera.release_pan();
+                left_down = right_down = false;
+            }
+            const std::string_view pause_binding =
+                menu ? std::string_view(menu->settings().keys[static_cast<std::size_t>(pat::ui::KeyAction::Pause)])
+                     : std::string_view("space");
+            const auto shortcut = campaign_shortcuts.handle_event(
+                e, ui ? ui->context() : nullptr, pause_binding,
+                !time_bar || modal || army_picking || decision.has_value() || story_pause.has_value() ||
+                    before_campaign_sheet.has_value());
+            if (shortcut.consumed) {
+                if (shortcut.toggle_pause)
+                    time_bar->toggle_pause();
+                continue;
             }
             if (const auto* key = std::get_if<event::Key>(&e);
                 ai_window && key && key->scancode == kScancodeF6) {
@@ -4062,8 +4225,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                key->scancode < kScancode1 + pat::ui::HudWindow::kNavCount && hud != nullptr) {
                         // Alt+1..9 keep their original entries, Alt+0 toggles the agenda.
                         hud->press_nav(pat::ui::HudWindow::nav_key(key->scancode - kScancode1));
-                    } else if (key->scancode == scancode::space && time_bar != nullptr) {
-                        time_bar->toggle_pause();
                     } else if (key->scancode >= kScancode1 && key->scancode < kScancode1 + 5 && time_bar != nullptr) {
                         // 1..5: game speed, as in the mockup; the map mode moved to M.
                         time_bar->press_speed(key->scancode - kScancode1 + 1);
@@ -4133,6 +4294,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             province_dirty = true;
                             if (province) {
                                 province->show(hud_visible && province_open);
+                                if (hud_visible && province_open) {
+                                    play_interface_sound(UiContext::Activation::Paper);
+                                }
                             }
                             if (tooltips) {
                                 tooltips->close_all();
@@ -4662,6 +4826,52 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                     (capture_ground[i1] - capture_ground[i0]) * (f - static_cast<float>(i0)));
         }
 
+        const auto label_space = [&](std::vector<LabelScreenRect>& blocked) {
+            blocked.clear();
+            LabelLayoutInput space;
+            space.viewport_w = width_px;
+            space.viewport_h = height_px;
+            space.content_rect = {0.0f, 0.0f, width_px, height_px};
+            space.city_opacity = city_label_opacity(camera);
+            const auto add = [&](Rml::Element* element) {
+                if (element && element->IsVisible(true) &&
+                    element->GetComputedValues().display() != Rml::Style::Display::None &&
+                    element->GetOffsetWidth() > 0.0f &&
+                    element->GetOffsetHeight() > 0.0f) {
+                    blocked.push_back({element->GetAbsoluteLeft(), element->GetAbsoluteTop(),
+                                       element->GetAbsoluteLeft() + element->GetOffsetWidth(),
+                                       element->GetAbsoluteTop() + element->GetOffsetHeight()});
+                }
+            };
+            // Map panels live at document roots. Avoid searching each visible panel's
+            // entire tree (including long lists) for every kind of window on every frame.
+            for (int i = 0; ui && i < ui->context()->GetNumDocuments(); ++i) {
+                auto* document = ui->context()->GetDocument(i);
+                if (!document || !document->IsVisible())
+                    continue;
+                for (int j = 0; j < document->GetNumChildren(); ++j) {
+                    auto* child = document->GetChild(j);
+                    const auto& id = child->GetId();
+                    // The alert strip may span empty space. Reserve only the active rows.
+                    // Hover tips and the transparent history dismiss layer must not move map labels.
+                    if (hud_visible && id == "hud-alerts") {
+                        for (int k = 0; k < child->GetNumChildren(); ++k)
+                            add(child->GetChild(k));
+                        continue;
+                    }
+                    const bool fixed =
+                        hud_visible && (id == "topbar" || id == "nav" || id == "statusbar" || id == "minimap" ||
+                                        id == "season" || id == "hud-founder-risk" || id == "influence-notice" ||
+                                        id == "influence-history");
+                    if (fixed || child->IsClassSet("folio") || child->IsClassSet("sheet-window") ||
+                        id == "agenda" || id == "province-inspector")
+                        add(child);
+                }
+            }
+            space.occlusions = blocked;
+            return space;
+        };
+        bool selection_plate_visible = false;
         if (overlays) {
             // Overlays follow the camera and the date: the view rectangle and the scale of the minimap, the season,
             // the caption over the realm and the plate of the selected province (placed over their map points).
@@ -4691,11 +4901,21 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             float oy = 0.0f;
             // M1 draws the county through the map label layout. A second caption at the
             // centroid lands on top of it for a founded house with a single holding.
-            const bool county_labels = campaign && named_registry && labels && labels_on;
-            if (has_realm && !county_labels && project(realm_center.x, realm_center.y, ox, oy)) {
-                overlays->set_region(family_play ? succession_region
-                                                 : ui_loc.format("ui.overlay.placeholder.region"));
-                overlays->set_region_anchor(ox, oy);
+            const bool county_labels = named_registry && labels && labels_on;
+            // Only a named holding supplied by the actual family session is evidence
+            // for this separate UI caption. A no-sim M1 preview has no such owner/name.
+            if (has_realm && family_play && !succession_region.empty() && !county_labels &&
+                project(realm_center.x, realm_center.y, ox, oy)) {
+                std::vector<LabelScreenRect> blocked;
+                const auto space = label_space(blocked);
+                const LabelScreenRect caption{ox - 380.0f * ui_scale, oy - 35.0f * ui_scale,
+                                               ox + 380.0f * ui_scale, oy + 35.0f * ui_scale};
+                if (label_rect_available(caption, space)) {
+                    overlays->set_region(succession_region);
+                    overlays->set_region_anchor(ox, oy);
+                } else {
+                    overlays->set_region({});
+                }
             } else {
                 overlays->set_region({});
             }
@@ -4708,14 +4928,27 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             ? names[selected]
                             : ui_loc.format("ui.overlay.province_unnamed",
                                             {pat::loc::Arg("n", static_cast<int>(selected))});
-                    float plate_x = 0.0f;
-                    float plate_y = 0.0f;
-                    if (project(static_cast<float>(p->centroid_x), static_cast<float>(p->centroid_y), plate_x, plate_y)) {
+                    if (plate_anchor_id != selected || !plate_world_anchor) {
+                        plate_world_anchor = province_label_anchor(map, *p, picker, settlements);
+                        plate_anchor_id = selected;
+                    }
+                    const auto plate = project_label_anchor(vp, *plate_world_anchor,
+                                                             width_px, height_px);
+                    std::vector<LabelScreenRect> blocked;
+                    // A real named city already has an unclipped, highlighted map label.
+                    // Do not replace it with a second fixed-width RML caption.
+                    const bool named_city_label = county_labels && selected < names.size() &&
+                                                  !names[selected].empty();
+                    if (plate && !named_city_label &&
+                        label_plate_available(plate->x, plate->y, label_space(blocked), label_style)) {
                         overlays->set_selection(name);
-                        overlays->set_selection_anchor(plate_x, plate_y);
+                        overlays->set_selection_anchor(plate->x, plate->y);
+                        selection_plate_visible = true;
                     } else {
                         overlays->set_selection({});
                     }
+                } else {
+                    overlays->set_selection({});
                 }
             } else {
                 overlays->set_selection({});
@@ -4940,6 +5173,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
+            // The ink settlement symbols and their names disappear together on the realm overview.
+            frame.style.settlements *= city_label_opacity(camera);
             const pat::ui::Season season = pat::game::season_of(season_date);
             using pat::engine::PrecipitationKind;
             frame.precipitation_kind = season == pat::ui::Season::Winter ? PrecipitationKind::Snow
@@ -4951,13 +5186,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {
-                LabelLayoutInput li;
+                std::vector<LabelScreenRect> blocked;
+                LabelLayoutInput li = label_space(blocked);
                 li.view_proj = frame.view_proj;
                 li.eye = frame.eye;
-                li.viewport_w = width_px;
-                li.viewport_h = height_px;
                 li.pixels_per_unit_at_one = height_px / (2.0f * std::tan(camera.fov_y() * 0.5f));
-                li.selected_id = overlays && hud_visible ? selected : 0;  // the overlays draw its marker and plate
+                li.selected_id = selection_plate_visible && hud_visible ? selected : 0;
+                li.highlighted_id = selected;
                 renderer->push_marker("labels");
                 const std::int64_t label_t0 = opt.bench ? now_ns() : 0;
                 label_stats = labels->draw(li, label_style, label_theme);
@@ -5075,7 +5310,17 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                              view->last_building_count(), view->settlement_site_count());
                 running = false;
             }
-            renderer->end_frame();
+            const bool frame_submitted = renderer->end_frame();
+            if (launch_frame_pending) {
+                if (!frame_submitted) {
+                    // The native launch scene stays in front until teardown; never reveal an empty
+                    // game window after a failed first presentation or an unrecoverable device loss.
+                    PAT_LOG_ERROR("spike", "startup: the first menu frame could not be submitted");
+                    return 1;
+                }
+                launch.first_frame_presented(window);
+                launch_frame_pending = false;
+            }
             if (!(pause_session && pause_session->active())) {
                 if (council && council->visible()) {
                     council->frame_presented();
@@ -5096,6 +5341,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             min_nodes = std::min(min_nodes, view->last_node_count());
             max_nodes = std::max(max_nodes, view->last_node_count());
         } else {
+            const PixelSize target = renderer->size();
+            if (launch_frame_pending && target.w > 0 && target.h > 0) {
+                PAT_LOG_ERROR("spike", "startup: the renderer could not prepare the first menu frame");
+                return 1;
+            }
             if (save_frame_bench) {
                 std::fprintf(stderr, "bench-save: the renderer could not draw a frame\n");
                 return 1;

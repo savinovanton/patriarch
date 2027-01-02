@@ -162,7 +162,8 @@ struct CharacterSnapshot {
     FamilyId character_id;  ///< stable across refreshes and name changes, invalid for fictional previews
     MarriageStatus marriage_status;
     CharacterEducation education;
-    CharacterPortrait portrait = CharacterPortrait::Monogram;
+    CharacterPortrait portrait = CharacterPortrait::Monogram;  ///< Legacy fictional scene artwork.
+    std::string portrait_file;  ///< Trusted art-relative filename for a real character; takes precedence.
     bool archived = false;
     std::string born_on;
     std::string died_on;

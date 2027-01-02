@@ -8,7 +8,7 @@
 </head>
 <body id="plots_window" data-model="plots_window" data-event-keydown="navigate()">
 <div id="plots-shield"></div>
-<div id="plots-sheet">
+<div id="plots-sheet" class="folio">
     <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
     <div id="plots-edge"></div>
     <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
@@ -232,7 +232,7 @@
         <button id="plots-cancel" class="btn plots-footer" data-class-is-disabled="busy" data-attr-aria-disabled="busy"
                 data-event-click="act('back')"><span>{{ cancel }}</span></button>
         <button id="plots-confirm" class="btn btn-action plots-footer plots-submit" data-class-is-disabled="!can_confirm"
-                data-attr-aria-disabled="!can_confirm" data-event-click="act('confirm')"><span>{{ report_confirmation ? report_send : confirm }}</span></button>
+                data-attr-aria-disabled="!can_confirm" data-ui-sound="confirm" data-event-click="act('confirm')"><span>{{ report_confirmation ? report_send : confirm }}</span></button>
     </div>
 </div>
 </body>

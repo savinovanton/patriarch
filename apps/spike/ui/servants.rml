@@ -96,7 +96,7 @@
     <button id="staff-back" class="btn staff-footer" data-class-staff-keep="page == 'fire'" data-attrif-disabled="busy"
             data-class-is-disabled="busy" data-event-click="act('back')"><span>{{ back }}</span></button>
     <button id="staff-confirm" class="btn btn-primary staff-footer staff-primary" data-if="page == 'hire' || page == 'fire'"
-            data-event-click="act('confirm')" data-class-is-disabled="busy || !can_submit"
+            data-ui-sound="confirm" data-event-click="act('confirm')" data-class-is-disabled="busy || !can_submit"
             data-attrif-disabled="busy || !can_submit"><span>{{ confirm }}</span></button>
 </div>
 </body>

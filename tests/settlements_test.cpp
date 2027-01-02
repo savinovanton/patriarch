@@ -399,7 +399,8 @@ TEST_CASE("site_look: models near, simple models further, then the marker, which
     const SiteLook mid = site_look(izba, 100.0f, kPpu);   // 10 px: the simple model
     CHECK(mid.scale == 1.0f);
     CHECK(mid.mesh == 1);
-    CHECK(site_look(izba, 1000.0f, kPpu).scale == 0.0f);  // 1 px: gone
+    CHECK(site_look(izba, 1000.0f, kPpu).scale > 0.0f);   // 1 px: the roof is emerging
+    CHECK(site_look(izba, 1250.0f, kPpu).scale == 0.0f);  // 0.8 px: gone
 
     BuildingSite marker;
     marker.kind = kMarkerKind;
@@ -415,6 +416,122 @@ TEST_CASE("site_look: models near, simple models further, then the marker, which
     CHECK(site_look(marker, 10000.0f, kPpu).scale > 0.0f);  // the capital stays
     marker.rank = static_cast<float>(SettlementRank::Village);
     CHECK(site_look(marker, 2000.0f, kPpu).scale == 0.0f);
+}
+
+TEST_CASE("site_look: roofs of every settlement emerge on one smooth projected-size curve") {
+    constexpr float ppu = 1000.0f;
+    for (const auto kind : {BuildingKind::Izba, BuildingKind::RaisedIzba}) {
+        for (const auto rank : {SettlementRank::Village,
+                                SettlementRank::Sloboda,
+                                SettlementRank::Ostrog,
+                                SettlementRank::Town,
+                                SettlementRank::Capital}) {
+            BuildingSite site;
+            site.kind = static_cast<float>(kind);
+            site.rank = static_cast<float>(rank);
+            const auto look = [&](float pixels, bool detail = false) {
+                return site_look(site, ppu / pixels, ppu, detail);
+            };
+            CHECK(look(0.8f).scale == 0.0f);
+            CHECK(look(1.5f).scale == doctest::Approx(0.5f));
+            CHECK(look(2.2f).scale == 1.0f);
+            float previous = 0.0f;
+            for (int step = 0; step <= 64; ++step) {
+                const float pixels = kBuildingFadePixels * (0.30f + 0.40f * static_cast<float>(step) / 64.0f);
+                const auto current = look(pixels);
+                CHECK(current.scale >= previous - 0.00001f);
+                CHECK(current.scale <= 1.0f);
+                CHECK(current.scale - previous < 0.025f);
+                CHECK(current.mesh == static_cast<std::size_t>(kind) * kBuildingLodCount + 1);
+                previous = current.scale;
+            }
+            // There is no model inflation or change to the normal near/detail view.
+            for (const float pixels : {4.5f, 10.0f, 25.0f, 50.0f}) {
+                const auto current = look(pixels, true);
+                site.rank = static_cast<float>(SettlementRank::Village);
+                const auto original = look(pixels, true);
+                CHECK(current.scale == original.scale);
+                CHECK(current.mesh == original.mesh);
+                site.rank = static_cast<float>(rank);
+            }
+            // Neither the sentinel nor a missing/invalid rank is a settlement.
+            for (const float invalid_rank : {-1.0f, static_cast<float>(SettlementRank::Count)}) {
+                site.rank = invalid_rank;
+                CHECK(look(2.2f).scale == 0.0f);
+                CHECK(look(3.75f).scale == doctest::Approx(0.5f));
+            }
+        }
+    }
+}
+
+TEST_CASE("site_look: roof readability preserves public buildings outskirts and the far marker") {
+    constexpr float ppu = 1000.0f;
+    for (const auto kind : {BuildingKind::Church, BuildingKind::StoneWall, BuildingKind::Outskirts}) {
+        BuildingSite site;
+        site.kind = static_cast<float>(kind);
+        for (const float distance : {20.0f, 100.0f, 400.0f, 1000.0f}) {
+            const auto original = site_look(site, distance, ppu, true);
+            site.rank = static_cast<float>(SettlementRank::Capital);
+            const auto urban = site_look(site, distance, ppu, true);
+            CHECK(urban.scale == original.scale);
+            CHECK(urban.mesh == original.mesh);
+            site.rank = static_cast<float>(SettlementRank::Village);
+        }
+    }
+    BuildingSite marker;
+    marker.kind = kMarkerKind;
+    marker.rank = static_cast<float>(SettlementRank::Town);
+    marker.length = 4.0f;
+    const auto far = site_look(marker, 1500.0f, ppu);
+    CHECK(far.mesh == kMarkerMesh);
+    CHECK(far.scale * ppu / 1500.0f ==
+          doctest::Approx(kMarkerPixels[static_cast<std::size_t>(SettlementRank::Town)]));
+}
+
+TEST_CASE("site_look: city silhouettes hand over to roofs without changing the distant marker") {
+    constexpr float ppu = 1000.0f;
+    for (const auto rank : {SettlementRank::Town, SettlementRank::Capital}) {
+        CAPTURE(static_cast<unsigned>(rank));
+        BuildingSite marker;
+        marker.kind = kMarkerKind;
+        marker.rank = static_cast<float>(rank);
+        marker.length = 6.1f;  // A bell tower must not end the marker's handover early.
+        const float marker_pixels = kMarkerPixels[static_cast<std::size_t>(rank)];
+        CHECK(site_look(marker, 400.0f, ppu).scale == 0.0f);   // The 2-texel reference is 5 px.
+        const auto handover = site_look(marker, 500.0f, ppu);  // 4 px: one third remains.
+        CHECK(handover.mesh == kMarkerMesh);
+        CHECK(handover.scale * ppu / 500.0f == doctest::Approx(marker_pixels / 3.0f));
+        const auto far = site_look(marker, 1500.0f, ppu);
+        CHECK(far.mesh == kMarkerMesh);
+        CHECK(far.scale * ppu / 1500.0f == doctest::Approx(marker_pixels));
+        marker.length = 2.0f;
+        CHECK(site_look(marker, 500.0f, ppu).scale == doctest::Approx(handover.scale));
+        marker.length = 1.0f;  // A genuinely short skyline retains its original reference height.
+        CHECK(site_look(marker, 500.0f, ppu).scale * ppu / 500.0f == doctest::Approx(marker_pixels));
+        marker.length = 6.1f;
+        const auto overview = site_look(marker, 10000.0f, ppu);
+        if (rank == SettlementRank::Town) {
+            CHECK(overview.scale == 0.0f);
+        } else {
+            CHECK(overview.mesh == kMarkerMesh);
+            CHECK(overview.scale * ppu / 10000.0f == doctest::Approx(marker_pixels));
+        }
+    }
+    // Sloboda and ostrog markers still hand over according to their tallest building.
+    for (const auto rank : {SettlementRank::Sloboda, SettlementRank::Ostrog}) {
+        BuildingSite marker;
+        marker.kind = kMarkerKind;
+        marker.rank = static_cast<float>(rank);
+        marker.length = 4.0f;
+        CHECK(site_look(marker, 500.0f, ppu).scale == 0.0f);
+        const auto far = site_look(marker, 1500.0f, ppu);
+        CHECK(far.mesh == kMarkerMesh);
+        // Sloboda is already thinning at 2/3 px per texel (cutoff .6, full at .9).
+        const float far_fraction = rank == SettlementRank::Sloboda ? 2.0f / 9.0f : 1.0f;
+        CHECK(far.scale * ppu / 1500.0f ==
+              doctest::Approx(kMarkerPixels[static_cast<std::size_t>(rank)] * far_fraction));
+        CHECK(site_look(marker, 10000.0f, ppu).scale == 0.0f);
+    }
 }
 
 TEST_CASE("Settlement sites: seats from the table, ranks from the kind and the capital") {

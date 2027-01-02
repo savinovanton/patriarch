@@ -6,6 +6,7 @@
 #include <array>
 #include <utility>
 
+#include "art_paths.hpp"
 #include "review_sheet.hpp"
 
 namespace pat::ui {
@@ -16,6 +17,7 @@ constexpr std::array<const char*, 5> kOrders{"move", "siege", "merge", "split", 
 
 struct ArmyWindow::Impl : detail::ReviewSheet {
     ArmySnapshot snapshot;
+    std::string art;
     OrderHandler order_handler;
     ReportHandler report_handler;
     std::function<void()> return_handler;
@@ -107,7 +109,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
         fields["honor"] = c.honor;
         fields["office"] = c.office;
         fields["eligibility"] = c.eligibility;
-        fields["portrait"] = c.portrait.empty() ? "none" : c.portrait;
+        fields["portrait"] = c.portrait.empty() ? "none" : "image(" + art + "/" + c.portrait + " cover)";
         fields["initials"] = c.portrait.empty() ? c.initials : "";
         go("card");
     }
@@ -273,10 +275,13 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
 ArmyWindow::ArmyWindow(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 ArmyWindow::~ArmyWindow() = default;
 
-core::Result<std::unique_ptr<ArmyWindow>>
-ArmyWindow::create(engine::UiContext& ui, const std::filesystem::path& document, const loc::Localizer& loc) {
+core::Result<std::unique_ptr<ArmyWindow>> ArmyWindow::create(engine::UiContext& ui,
+                                                             const std::filesystem::path& document,
+                                                             const loc::Localizer& loc,
+                                                             const std::filesystem::path& art) {
     using Result = core::Result<std::unique_ptr<ArmyWindow>>;
     auto m = std::make_unique<Impl>();
+    m->art = detail::relative_dir(art, document);
     if (!m->load(ui,
                  document,
                  loc,

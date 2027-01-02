@@ -11,8 +11,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
+#include <span>
+#include <utility>
 
 #include "test_fonts.hpp"
 
@@ -121,6 +124,38 @@ LabelLayoutInput camera_input(OrbitCamera& cam, float w, float h) {
     in.viewport_h = h;
     in.pixels_per_unit_at_one = h / (2.0f * std::tan(cam.fov_y() * 0.5f));
     return in;
+}
+
+Vec3 screen_anchor(float x, float y) {
+    return {x / 400.0f - 1.0f, 1.0f - y / 300.0f, 0.5f};
+}
+
+void check_country_glyphs(const PlacedLabel& placed, const SdfAtlas& atlas, const LabelLayoutInput& input) {
+    CHECK(label_rect_available(placed.bounds, input));
+    std::vector<TextQuadGeometry> geometry;
+    layout_text(atlas,
+                placed.label->text,
+                placed.size_px,
+                placed.x,
+                placed.text_y + placed.size_px * 0.33f,
+                geometry,
+                placed.spacing_em);
+    REQUIRE_FALSE(geometry.empty());
+    for (auto glyph : geometry) {
+        float ax = 1.0f, ay = 0.0f;
+        transform_label_glyph(placed, glyph, ax, ay);
+        CHECK(std::hypot(ax, ay) == doctest::Approx(1.0f));
+        for (const float sx : {-0.5f, 0.5f}) {
+            for (const float sy : {-0.5f, 0.5f}) {
+                const float x = glyph.x + glyph.w * 0.5f + ax * sx * glyph.w - ay * sy * glyph.h;
+                const float y = glyph.y + glyph.h * 0.5f + ay * sx * glyph.w + ax * sy * glyph.h;
+                CHECK(x >= placed.bounds.x0 - 0.001f);
+                CHECK(x <= placed.bounds.x1 + 0.001f);
+                CHECK(y >= placed.bounds.y0 - 0.001f);
+                CHECK(y <= placed.bounds.y1 + 0.001f);
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -249,7 +284,10 @@ TEST_CASE("SDF atlas: the synthetic city marker is a diamond outline centred on 
         MESSAGE("PT Serif not found, skipping");
         return;
     }
-    auto built = build_sdf_atlas(pat::test::game_label_font());
+    SdfAtlasOptions options;
+    options.ranges.emplace_back(kMarkerGlyph, kMarkerGlyph);
+    options.ranges.emplace_back(kCapitalMarkerGlyph, kCapitalMarkerGlyph);
+    auto built = build_sdf_atlas(pat::test::game_label_font(), options);
     REQUIRE(built.has_value());
     const SdfAtlas& atlas = built.value();
     const SdfGlyph* g = atlas.find(kMarkerGlyph);
@@ -261,14 +299,16 @@ TEST_CASE("SDF atlas: the synthetic city marker is a diamond outline centred on 
     CHECK(g->u1 <= 1.0f);
     CHECK(g->v1 <= 1.0f);
 
-    const int x0 = static_cast<int>(std::lround(g->u0 * static_cast<float>(atlas.width)));
-    const int y0 = static_cast<int>(std::lround(g->v0 * static_cast<float>(atlas.height)));
-    const auto at = [&](float dx, float dy) {
-        const int x = x0 + static_cast<int>(g->width * 0.5f + dx);
-        const int y = y0 + static_cast<int>(g->height * 0.5f + dy);
+    const auto sample = [&](const SdfGlyph* glyph, float dx, float dy) {
+        const int x0 = static_cast<int>(std::lround(glyph->u0 * static_cast<float>(atlas.width)));
+        const int y0 = static_cast<int>(std::lround(glyph->v0 * static_cast<float>(atlas.height)));
+
+        const int x = x0 + static_cast<int>(glyph->width * 0.5f + dx);
+        const int y = y0 + static_cast<int>(glyph->height * 0.5f + dy);
         return atlas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(atlas.width) +
                             static_cast<std::size_t>(x)];
     };
+    const auto at = [&](float dx, float dy) { return sample(g, dx, dy); };
     const float half_diagonal = 0.42f * atlas.font_px;
     CHECK(at(0.0f, 0.0f) < 128);                                  // the hollow middle
     CHECK(at(half_diagonal, 0.0f) > 128);                         // the stroke on the right corner
@@ -277,14 +317,198 @@ TEST_CASE("SDF atlas: the synthetic city marker is a diamond outline centred on 
     CHECK(at(half_diagonal * 0.5f, half_diagonal * 0.5f) > 128);  // the middle of an edge
     CHECK(at(half_diagonal + 14.0f, 0.0f) < 128);                 // outside, past the stroke
 
+    const auto* star = atlas.find(kCapitalMarkerGlyph);
+    REQUIRE(star != nullptr);
+    CHECK(star->advance == 0.0f);
+    CHECK(star->width == g->width);
+    CHECK(star->bearing_x == g->bearing_x);
+    CHECK(star->bearing_y == g->bearing_y);
+    for (const auto code : {kMarkerGlyph, kCapitalMarkerGlyph}) {
+        CHECK(std::count_if(atlas.glyphs.begin(), atlas.glyphs.end(), [code](const SdfGlyph& entry) {
+                  return entry.codepoint == code;
+              }) == 1);
+    }
+    const auto on_star = [&](float x, float y) {
+        return sample(star, x * atlas.font_px, y * atlas.font_px) > 128;
+    };
+    CHECK(on_star(0.0f, 0.0f));
+    CHECK(on_star(0.0f, -0.34f));
+    CHECK_FALSE(on_star(0.0f, 0.34f));
+    CHECK_FALSE(on_star(0.0f, -0.52f));
+    for (const float side : {-1.0f, 1.0f}) {
+        CHECK(on_star(side * 0.34f, -0.10f));
+        CHECK(on_star(side * 0.22f, 0.28f));
+        CHECK_FALSE(on_star(side * 0.30f, 0.10f));
+    }
+
     SdfAtlasOptions plain;
     plain.marker_glyph = false;
     auto without = build_sdf_atlas(pat::test::game_label_font(), plain);
     REQUIRE(without.has_value());
     CHECK(without.value().find(kMarkerGlyph) == nullptr);
+    CHECK(without.value().find(kCapitalMarkerGlyph) == nullptr);
 }
 
 // ---------------------------------------------------------------- label placement
+
+TEST_CASE("layout_labels: a country follows its land and stays upright when the ends swap") {
+    const auto atlas = make_block_atlas();
+    MapLabel country;
+    country.id = 200001;
+    country.kind = LabelKind::Region;
+    country.text = U"Россия";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    country.world_extent = 3.0f;
+    country.anchor = {0, 0, 0.5f};
+    country.path_start = {-0.46f, -0.2f, 0.5f};
+    country.path_end = {0.46f, 0.1f, 0.5f};
+    LabelLayoutInput in;
+    in.viewport_w = 1280;
+    in.viewport_h = 720;
+    in.eye = {0, 0, 10};
+    in.pixels_per_unit_at_one = 1000;
+    const auto style = legible_label_style();
+    std::vector<PlacedLabel> out;
+    const auto project = [&] { return layout_labels(std::span(&country, 1), in, style, out); };
+    project();
+    REQUIRE(out.size() == 1);
+    const auto first = out[0];
+    CHECK(first.curve.cosine > 0.9f);
+    CHECK(first.curve.sine < -0.1f);
+    CHECK(std::abs(first.curve.rise_px) > 0.5f);
+    CHECK(std::abs(first.curve.rise_px) <= first.width_px * 0.085f);
+    CHECK(first.width_px < 500.0f);
+    CHECK(first.size_px > style.province_max_size);
+    std::swap(country.path_start, country.path_end);
+    project();
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].curve.cosine == doctest::Approx(first.curve.cosine));
+    CHECK(out[0].curve.sine == doctest::Approx(first.curve.sine));
+    CHECK(out[0].curve.rise_px == doctest::Approx(first.curve.rise_px));
+    country.path_start.x = -2.0f;
+    country.path_end.x = 2.0f;
+    CHECK(project().hidden_zoom == 1);
+    CHECK(out.empty());
+}
+
+TEST_CASE("layout_labels: a capital stays next to its marker and flips at the right edge") {
+    const auto atlas = make_block_atlas();
+    MapLabel city;
+    city.id = 14;
+    city.text = U"Москва";
+    city.width_per_px = measure_text(atlas, city.text, 1.0f);
+    city.anchor = {0, 0, 0.5f};
+    city.world_extent = 0.1f;
+    city.seat_rank = mapdata::SettlementRank::Capital;
+    LabelLayoutInput in;
+    in.viewport_w = 1280;
+    in.viewport_h = 720;
+    in.eye = {0, 0, 10};
+    const auto style = legible_label_style();
+    std::vector<PlacedLabel> out;
+    const auto project = [&] { return layout_labels(std::span(&city, 1), in, style, out); };
+    project();
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].text_y == out[0].y);
+    CHECK(out[0].x + out[0].marker_dx == doctest::Approx(640.0f));
+    CHECK(out[0].x - out[0].width_px * 0.5f > 640.0f + out[0].marker_px * 0.5f);
+    CHECK(out[0].size_px == style.province_max_size);
+    CHECK(out[0].alpha == 1.0f);
+    city.anchor.x = 0.95f;
+    project();
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].x + out[0].marker_dx == doctest::Approx(1248.0f));
+    CHECK(out[0].x + out[0].width_px * 0.5f < 1248.0f - out[0].marker_px * 0.5f);
+    city.seat_rank = mapdata::SettlementRank::Town;
+    CHECK(project().hidden_zoom == 1);
+    CHECK(out.empty());
+}
+
+TEST_CASE("layout_labels: realm overview retires even large seats and a selected capital together") {
+    const auto atlas = make_block_atlas();
+    const auto style = legible_label_style();
+    LabelLayoutInput in;
+    in.viewport_w = 1920;
+    in.viewport_h = 1080;
+    in.eye = {0, 0, 10};
+    in.content_rect = {0, 0, 1920, 1080};
+    std::array<MapLabel, 3> labels{};
+    for (auto& label : labels) {
+        label.world_extent = 1500.0f;
+        label.anchor = {0, 0, 0.5f};
+    }
+    labels[0].id = 1;
+    labels[0].text = U"Москва";
+    labels[0].anchor.x = -0.65f;
+    labels[0].seat_rank = mapdata::SettlementRank::Capital;
+    labels[1].id = 2;
+    labels[1].text = U"Обдорский острог";
+    labels[1].anchor.x = 0.55f;
+    labels[1].seat_rank = mapdata::SettlementRank::Town;
+    labels[2].id = 3;
+    labels[2].kind = LabelKind::Region;
+    labels[2].text = U"РУССКОЕ ЦАРСТВО";
+    for (auto& label : labels) {
+        label.width_per_px = measure_text(atlas, label.text, 1.0f);
+    }
+    std::vector<PlacedLabel> out;
+    in.highlighted_id = labels[0].id;
+    CameraLimits limits;
+    limits.max_distance = 1000.0f;
+    OrbitCamera camera(limits);
+    const auto project = [&](float distance) {
+        camera.set_distance(distance);
+        in.city_opacity = city_label_opacity(camera);
+        return layout_labels(labels, in, style, out);
+    };
+    project(300.0f);
+    REQUIRE(out.size() == 3);
+    const auto first = out;
+    project(650.0f);
+    REQUIRE(out.size() == first.size());
+    for (std::size_t i = 0; i < first.size(); ++i) {
+        REQUIRE(out[i].label == first[i].label);
+        const float factor = out[i].label->kind == LabelKind::Province ? 0.5f : 1.0f;
+        CHECK(out[i].alpha == doctest::Approx(first[i].alpha * factor));
+    }
+    CHECK(project(1000.0f).hidden_zoom == 2);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().label == &labels[2]);
+    CHECK_FALSE(label_plate_available(320, 540, in, style));
+    in.selected_id = labels[0].id;
+    CHECK(project(1000.0f).hidden_selected == 0);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().label == &labels[2]);
+    in.selected_id = 0;
+    project(300.0f);
+    CHECK(out.size() == 3);
+    CHECK(label_plate_available(320, 540, in, style));
+}
+
+TEST_CASE("layout_labels: the geographic overview hides towns before the raw map limit") {
+    CameraLimits limits;
+    limits.map_width = 8192.0f;
+    limits.map_height = 4096.0f;
+    limits.min_distance = 18.0f;
+    limits.near_style_distance = 60.0f;
+    limits.max_distance = 1.1f * limits.map_width;
+    limits.limit_gameplay_zoom({1000.0f, 700.0f, 7000.0f, 3500.0f});
+    limits.geographic_bounds = {0.0f, 0.0f, limits.map_width, limits.map_height};
+    OrbitCamera camera(limits);
+    for (const float aspect : {16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f}) {
+        CAPTURE(aspect);
+        camera.set_viewport_aspect(aspect);
+        camera.set_focus_height(120.0f);
+        camera.set_distance(limits.max_distance);
+        const float cap = camera.distance();
+        REQUIRE(cap < limits.max_distance * 0.52f);
+        CHECK(city_label_opacity(camera) == 0.0f);
+        camera.set_distance(cap * 0.4f);
+        CHECK(city_label_opacity(camera) == 1.0f);
+        camera.set_distance(limits.max_distance);
+        CHECK(city_label_opacity(camera) == 0.0f);
+    }
+}
 
 TEST_CASE("layout_labels: zoom decides what is visible, regions first, no overlaps") {
     const SdfAtlas atlas = make_block_atlas();
@@ -378,7 +602,8 @@ TEST_CASE(
     OrbitCamera cam(lim);
     cam.set_focus(600, 400);
     cam.set_distance(500);
-    const LabelLayoutInput in = camera_input(cam, 1920, 1080);
+    LabelLayoutInput in = camera_input(cam, 1920, 1080);
+    in.font_atlas = &atlas;
 
     std::vector<MapLabel> labels = grid_labels(1, 1, 100.0f, 90.0f, atlas);
     labels[0].anchor = {600.0f, 400.0f, 0.0f};
@@ -386,7 +611,9 @@ TEST_CASE(
     region.id = 900;
     region.kind = LabelKind::Region;
     region.text = utf8_to_utf32("ПОВОЛЖЬЕ");
-    region.anchor = {200.0f, 400.0f, 0.0f};
+    // The old x=200 anchor projected left of the framebuffer. This scene tests
+    // tracking and the selected plate, so keep the complete region in view.
+    region.anchor = {350.0f, 300.0f, 0.0f};
     region.world_extent = 350.0f;
     region.width_per_px = measure_text(atlas, region.text, 1.0f);
     labels.push_back(region);
@@ -421,6 +648,8 @@ TEST_CASE(
     REQUIRE(region_styled != nullptr);
     REQUIRE(city_plain != nullptr);
     REQUIRE(region_plain != nullptr);
+    check_country_glyphs(*region_plain, atlas, in);
+    check_country_glyphs(*region_styled, atlas, in);
     CHECK(city->marker_px == doctest::Approx(city->size_px * ink.marker_em));
     CHECK(city->text_y == doctest::Approx(city->y + city->size_px * ink.marker_dy_em));
     CHECK(city->x == city_plain->x);  // the marker sits on the anchor
@@ -590,6 +819,404 @@ TEST_CASE("make_test_map_labels: one label per province on its own pixels, plus 
     }
     std::sort(ids.begin(), ids.end());
     CHECK(std::adjacent_find(ids.begin(), ids.end()) == ids.end());  // unique ids
+}
+
+TEST_CASE("make_named_map_labels: real Cyrillic province and polity names coexist without invented pairs") {
+    mapdata::GenParams params;
+    params.width = 256;
+    params.height = 128;
+    params.province_count = 4;
+    params.seed = 3;
+    const auto map = mapdata::generate_map(params);
+    const HeightfieldPicker picker(map, TerrainGeometry::from_map(map));
+    const SdfAtlas atlas = make_block_atlas();
+    const std::vector<std::string> provinces{"", "Москва", "Тверской уезд", "", ""};
+    const std::vector<std::uint16_t> groups{0, 1, 1, 0, 0};
+    const std::vector<std::string> realms{"", "Русское царство"};
+    const auto labels = make_named_map_labels(map, picker, atlas, provinces, groups, realms);
+    REQUIRE(labels.labels.size() == 3);
+    CHECK(labels.province_labels == 2);
+    CHECK(labels.region_labels == 1);
+    CHECK(labels.labels[0].text == U"Москва");
+    CHECK(labels.labels[1].text == U"Тверской уезд");
+    CHECK(labels.labels[2].text == U"Русское царство");
+    REQUIRE_FALSE(labels.labels[2].alternatives.empty());
+    for (const auto& path : labels.labels[2].alternatives) {
+        for (int step = 0; step <= 16; ++step) {
+            const float t = static_cast<float>(step) / 16.0f;
+            const Vec3 point = path.start * ((1.0f - t) * (1.0f - 2.0f * t)) +
+                               path.middle * (4.0f * t * (1.0f - t)) + path.end * (t * (2.0f * t - 1.0f));
+            const auto province = picker.province_at(point.x, point.y);
+            REQUIRE(province < groups.size());
+            CHECK(groups[province] == 1);
+        }
+        CHECK(path.middle.z == doctest::Approx(picker.height_at(path.middle.x, path.middle.y) + 2.0f));
+    }
+    for (const MapLabel& label : labels.labels) {
+        CHECK(label.width_per_px > 0.0f);
+        CHECK(picker.province_at(label.anchor.x, label.anchor.y) != 0);
+    }
+    const auto no_regions = make_named_map_labels(map, picker, atlas, provinces, {}, {});
+    CHECK(no_regions.region_labels == 0);
+    CHECK(no_regions.labels.size() == 2);
+    const auto no_names = make_named_map_labels(map, picker, atlas, {}, groups, {});
+    CHECK(no_names.labels.empty());
+}
+
+TEST_CASE("layout_labels: a highlighted holding wins overlaps and zoom fading unless its plate replaces it") {
+    MapLabel city;
+    city.id = 7;
+    city.text = U"Москва";
+    city.anchor = {0, 0, 0.5f};
+    city.world_extent = 10.0f;  // too small for ordinary province labels
+    city.width_per_px = 3.0f;
+    MapLabel realm = city;
+    realm.id = 200001;
+    realm.kind = LabelKind::Region;
+    realm.text = U"РУССКОЕ ЦАРСТВО";
+    realm.world_extent = 100.0f;
+    std::vector<MapLabel> labels{realm, city};
+    LabelLayoutInput input;
+    input.eye = {0, 0, 1.5f};
+    input.viewport_w = 1280;
+    input.viewport_h = 720;
+    input.highlighted_id = city.id;
+    std::vector<PlacedLabel> placed;
+    layout_labels(labels, input, legible_label_style(), placed);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].label->id == city.id);
+    CHECK(placed[0].alpha == 1.0f);
+    CHECK(placed[0].size_px >= 15.0f);
+    input.selected_id = city.id;
+    const auto stats = layout_labels(labels, input, legible_label_style(), placed);
+    CHECK(stats.hidden_selected == 1);
+    CHECK(placed.empty());  // the plate's reserved area also excludes the overlapping realm
+}
+
+TEST_CASE("map labels: selected plates share the interior anchor of concave province labels") {
+    mapdata::MapData map;
+    map.width = map.height = 8;
+    map.heights.assign(64, 50000);
+    map.provinces.assign(64, 0);
+    map.materials.assign(64, static_cast<std::uint8_t>(mapdata::Material::Plains));
+    // An L-shaped province has its rounded centroid at (2,2), outside its own territory.
+    for (std::size_t i = 0; i < 8; ++i) {
+        map.provinces[i] = 1;
+        map.provinces[i * 8] = 1;
+    }
+    mapdata::Province province;
+    province.id = 1;
+    province.area_px = 15;
+    province.centroid_x = province.centroid_y = 2;
+    province.max_x = province.max_y = 7;
+    map.province_list.push_back(province);
+    const HeightfieldPicker picker(map, TerrainGeometry::from_map(map));
+    const Vec3 anchor = province_label_anchor(map, province, picker);
+    CHECK(picker.province_at(2, 2) == 0);
+    CHECK(picker.province_at(anchor.x, anchor.y) == province.id);
+    const std::vector<std::string> names{"", "Москва"};
+    const auto labels = make_province_labels(map, picker, make_block_atlas(), names);
+    REQUIRE(labels.labels.size() == 1);
+    CHECK(labels.labels[0].anchor.x == anchor.x);
+    CHECK(labels.labels[0].anchor.y == anchor.y);
+    CHECK(labels.labels[0].anchor.z == anchor.z);
+
+    CameraLimits limits;
+    limits.map_width = limits.map_height = 8;
+    limits.min_distance = 1;
+    limits.max_distance = 40;
+    OrbitCamera camera(limits);
+    camera.set_focus(anchor.x, anchor.y);
+    camera.set_focus_height(picker.height_at(anchor.x, anchor.y));
+    camera.set_distance(12);
+    auto input = camera_input(camera, 1280, 720);
+    const auto plate = project_label_anchor(input.view_proj, anchor, input.viewport_w, input.viewport_h);
+    REQUIRE(plate.has_value());
+    REQUIRE(
+        label_plate_visible(plate->x, plate->y, input.viewport_w, input.viewport_h, legible_label_style()));
+    input.selected_id = province.id;
+    std::vector<PlacedLabel> placed;
+    const auto stats = layout_labels(labels.labels, input, legible_label_style(), placed);
+    CHECK(stats.hidden_selected == 1);
+    CHECK(placed.empty());
+    CHECK_FALSE(project_label_anchor(Mat4::identity(), {0, 0, -0.1f}, 1280, 720).has_value());
+    CHECK_FALSE(project_label_anchor(Mat4::identity(), {0, 0, 1.1f}, 1280, 720).has_value());
+}
+
+TEST_CASE("layout_labels: edge culling includes the displaced city text and visible marker") {
+    LabelLayoutInput input;
+    input.viewport_w = 800;
+    input.viewport_h = 600;
+    input.eye = {0, 0, 10};
+    input.pixels_per_unit_at_one = 1000;
+    LabelStyle style = legible_label_style();
+    style.province_min_size = style.province_max_size = 24;
+    MapLabel city;
+    city.id = 1;
+    city.text = U"Новгород Великий";
+    city.world_extent = 100;
+    city.width_per_px = 10;
+    std::vector<PlacedLabel> placed;
+    const auto place_at = [&](float x, float y) {
+        city.anchor = {2.0f * x / input.viewport_w - 1.0f, 1.0f - 2.0f * y / input.viewport_h, 0.5f};
+        return layout_labels(std::span<const MapLabel>(&city, 1), input, style, placed);
+    };
+    place_at(400, -26);  // the city marker is above the viewport, but its text is visible
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].text_y > -5);
+    CHECK(place_at(400, -80).hidden_offscreen == 1);
+    CHECK(placed.empty());
+    place_at(400, 604);  // a sliver of the marker is visible although the whole text is below the screen
+    REQUIRE(placed.size() == 1);
+    CHECK(place_at(400, 620).hidden_offscreen == 1);
+    CHECK(placed.empty());
+
+    // A long selected name can still intersect the viewport after its shorter UI plate has left it.
+    input.selected_id = input.highlighted_id = city.id;
+    city.width_per_px = 20;
+    CHECK_FALSE(label_plate_visible(-60, 300, 800, 600, style));  // padding alone cannot hide the name
+    CHECK(label_plate_visible(-50, 300, 800, 600, style));
+    CHECK_FALSE(label_plate_visible(-100, 300, 800, 600, style));
+    const auto fallback = place_at(-100, 300);
+    CHECK(fallback.hidden_selected == 0);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].label->id == city.id);
+    CHECK(placed[0].alpha == 1.0f);
+}
+
+TEST_CASE("layout_labels: city text marker and underlay fit the free map area") {
+    LabelLayoutInput input;
+    input.viewport_w = 800;
+    input.viewport_h = 600;
+    input.content_rect = {80, 80, 800, 564};
+    input.eye = {0, 0, 10};
+    input.pixels_per_unit_at_one = 1000;
+    input.highlighted_id = 1;
+    LabelStyle style = legible_label_style();
+    style.province_min_size = style.province_max_size = 24;
+    MapLabel city;
+    city.id = 1;
+    city.text = U"Москва";
+    city.width_per_px = 8;
+    city.world_extent = 100;
+    city.seat_rank = mapdata::SettlementRank::Town;
+    std::vector<PlacedLabel> placed;
+    const auto place_at = [&](float x, float y) {
+        city.anchor = {x / 400.0f - 1.0f, 1.0f - y / 300.0f, 0.5f};
+        return layout_labels(std::span(&city, 1), input, style, placed);
+    };
+    place_at(400, 300);
+    REQUIRE(placed.size() == 1);
+    const float width = placed.front().width_px;
+    const std::array<LabelScreenRect, 1> panel{{{450, 80, 800, 564}}};
+    input.occlusions = panel;
+    place_at(400, 300);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed.front().x < 400);  // use the other side of the actual town anchor
+    CHECK(placed.front().x + placed.front().marker_dx == doctest::Approx(400));
+    CHECK(placed.front().width_px == doctest::Approx(width));
+    CHECK(placed.front().alpha == 1.0f);
+    const std::array<LabelScreenRect, 1> covering_panel{{{160, 80, 640, 564}}};
+    input.occlusions = covering_panel;
+    CHECK(place_at(400, 300).hidden_offscreen == 1);
+    CHECK(placed.empty());
+    input.occlusions = {};
+    CHECK(place_at(20, 300).hidden_offscreen == 1);
+    CHECK(placed.empty());
+    CHECK(place_at(400, 558).hidden_offscreen == 1);
+    CHECK(placed.empty());
+    city.seat_rank.reset();
+    place_at(400, 540);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed.front().text_y < 540);  // marker stays fixed, text moves above it
+
+    // Hiding the HUD removes its reserved area without removing or renaming the city.
+    city.seat_rank = mapdata::SettlementRank::Town;
+    input.content_rect = {0, 0, 800, 600};
+    place_at(20, 300);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed.front().label->text == U"Москва");
+}
+
+TEST_CASE("layout_labels: selected plates and complete country names respect UI bounds") {
+    LabelLayoutInput input;
+    input.viewport_w = 800;
+    input.viewport_h = 600;
+    input.content_rect = {80, 80, 800, 564};
+    input.eye = {0, 0, 10};
+    input.pixels_per_unit_at_one = 1000;
+    const auto style = legible_label_style();
+    CHECK(label_plate_available(400, 300, input, style));
+    CHECK_FALSE(label_plate_available(400, 550, input, style));
+    CHECK_FALSE(label_plate_available(100, 300, input, style));
+    const std::array<LabelScreenRect, 1> panel{{{300, 100, 700, 500}}};
+    input.occlusions = panel;
+    CHECK_FALSE(label_plate_available(400, 300, input, style));
+    input.occlusions = {};
+    MapLabel country;
+    country.id = 200001;
+    country.kind = LabelKind::Region;
+    country.text = U"Русское царство";
+    country.width_per_px = 20;
+    country.world_extent = 2;
+    country.anchor = {0.98f, 0.0f, 0.5f};
+    std::vector<PlacedLabel> placed;
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());  // no owned alternate path: never clamp it onto another country's pixels
+    input.content_rect = {};
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());  // the framebuffer edge is strict even without an optional HUD rectangle
+}
+
+TEST_CASE("layout_labels: clipped country names use an owned subarc or disappear as a whole") {
+    const auto atlas = make_block_atlas();
+    LabelLayoutInput input;
+    input.viewport_w = 800;
+    input.viewport_h = 600;
+    input.content_rect = {80, 80, 800, 564};
+    input.eye = {0, 0, 10};
+    input.pixels_per_unit_at_one = 1000;
+    input.font_atlas = &atlas;
+    auto style = legible_label_style();
+    MapLabel country;
+    country.id = 200001;
+    country.kind = LabelKind::Region;
+    country.text = U"Россия";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    country.world_extent = 3;
+    float target_x = 620, target_y = 300;
+    SUBCASE("right framebuffer edge") {
+        country.path_start = screen_anchor(500, 300);
+        country.anchor = screen_anchor(740, 300);
+        country.path_end = screen_anchor(980, 300);
+        country.alternatives = {{screen_anchor(500, 300), screen_anchor(620, 300), screen_anchor(740, 300)}};
+    }
+    SUBCASE("left HUD edge") {
+        country.path_start = screen_anchor(-180, 300);
+        country.anchor = screen_anchor(60, 300);
+        country.path_end = screen_anchor(300, 300);
+        country.alternatives = {{screen_anchor(100, 300), screen_anchor(200, 300), screen_anchor(300, 300)}};
+        target_x = 200;
+    }
+    SUBCASE("top HUD edge and vertical tangent") {
+        country.path_start = screen_anchor(400, -130);
+        country.anchor = screen_anchor(400, 110);
+        country.path_end = screen_anchor(400, 350);
+        country.alternatives = {{screen_anchor(400, 150), screen_anchor(400, 250), screen_anchor(400, 350)}};
+        target_x = 400;
+        target_y = 250;
+    }
+    SUBCASE("bottom HUD edge and reversed tangent") {
+        country.path_start = screen_anchor(400, 780);
+        country.anchor = screen_anchor(400, 540);
+        country.path_end = screen_anchor(400, 300);
+        country.alternatives = {{screen_anchor(400, 540), screen_anchor(400, 420), screen_anchor(400, 300)}};
+        target_x = 400;
+        target_y = 420;
+    }
+    SUBCASE("visible side panel") {
+        country.path_start = screen_anchor(310, 300);
+        country.anchor = screen_anchor(550, 300);
+        country.path_end = screen_anchor(790, 300);
+        country.alternatives = {{screen_anchor(310, 300), screen_anchor(430, 300), screen_anchor(550, 300)}};
+        target_x = 430;
+    }
+    const std::array<LabelScreenRect, 1> panel{{{600, 100, 800, 500}}};
+    if (target_x == 430) {
+        input.occlusions = panel;
+    }
+    std::vector<PlacedLabel> placed;
+    layout_labels(std::span(&country, 1), input, style, placed);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].x == doctest::Approx(target_x));
+    CHECK(placed[0].y == doctest::Approx(target_y));
+    CHECK(placed[0].label->text == country.text);
+    CHECK(std::abs(placed[0].curve.rise_px) > 0);
+    CHECK(placed[0].size_px >= style.region_min_size * 0.72f);
+    check_country_glyphs(placed[0], atlas, input);
+    const auto first = placed[0];
+    layout_labels(std::span(&country, 1), input, style, placed);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].x == first.x);
+    CHECK(placed[0].curve.sine == first.curve.sine);
+    input.content_rect = {390, 290, 410, 310};
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());
+}
+
+TEST_CASE("layout_labels: country alternatives respect highlighted labels and real glyph overhang") {
+    auto atlas = make_block_atlas();
+    LabelLayoutInput input;
+    input.viewport_w = 800;
+    input.viewport_h = 600;
+    input.content_rect = {80, 80, 800, 564};
+    input.eye = {0, 0, 10};
+    input.pixels_per_unit_at_one = 1000;
+    input.font_atlas = &atlas;
+    auto style = legible_label_style();
+    style.province_marker = false;
+    MapLabel country;
+    country.id = 200001;
+    country.kind = LabelKind::Region;
+    country.text = U"Россия";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    country.world_extent = 3;
+    country.path_start = screen_anchor(260, 300);
+    country.anchor = screen_anchor(740, 300);
+    country.path_end = screen_anchor(1220, 300);
+    country.alternatives = {{screen_anchor(500, 300), screen_anchor(620, 300), screen_anchor(740, 300)},
+                            {screen_anchor(260, 300), screen_anchor(380, 300), screen_anchor(500, 300)}};
+    MapLabel city;
+    city.id = 7;
+    city.text = U"X";
+    city.world_extent = 1;
+    city.width_per_px = measure_text(atlas, city.text, 1.0f);
+    city.anchor = screen_anchor(620, 300);
+    input.highlighted_id = city.id;
+    std::vector<MapLabel> labels{country, city};
+    std::vector<PlacedLabel> placed;
+    layout_labels(labels, input, style, placed);
+    REQUIRE(placed.size() == 2);
+    CHECK(placed[0].label->id == city.id);
+    CHECK(placed[1].label->id == country.id);
+    CHECK(placed[1].x == doctest::Approx(380));
+    CHECK_FALSE(placed[0].bounds.overlaps(placed[1].bounds));
+    check_country_glyphs(placed[1], atlas, input);
+    std::reverse(labels.begin(), labels.end());
+    layout_labels(labels, input, style, placed);
+    REQUIRE(placed.size() == 2);
+    CHECK(placed[1].x == doctest::Approx(380));
+
+    input.highlighted_id = 0;
+    country.text = U"X";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    country.anchor = screen_anchor(760, 300);
+    country.path_start = screen_anchor(560, 300);
+    country.path_end = screen_anchor(960, 300);
+    country.alternatives.clear();
+    auto glyph = std::ranges::find(atlas.glyphs, U'X', &SdfGlyph::codepoint);
+    REQUIRE(glyph != atlas.glyphs.end());
+    glyph->width = 200;
+    glyph->bearing_x = -80;
+    glyph->bearing_y = 100;
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());  // advance width fits, but the actual rotated SDF quad does not
+    glyph->width = 32;
+    glyph->bearing_x = 0;
+    glyph->bearing_y = 28;
+    layout_labels(std::span(&country, 1), input, style, placed);
+    REQUIRE(placed.size() == 1);
+    check_country_glyphs(placed.front(), atlas, input);
+
+    country.text = U"   ";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());  // advancing spaces have no drawable glyph rectangles
+    country.text = U"X";
+    country.width_per_px = measure_text(atlas, country.text, 1.0f);
+    atlas.font_px = 0;
+    CHECK(layout_labels(std::span(&country, 1), input, style, placed).hidden_offscreen == 1);
+    CHECK(placed.empty());
 }
 
 // ---------------------------------------------------------------- GPU text
@@ -811,6 +1438,109 @@ TEST_CASE("MapLabelRenderer: the ink theme sets dark names over a light underlay
     CHECK(stats.placed == 0);
     CHECK(stats.hidden_selected == 1);
     CHECK(pixel(none, 1280, static_cast<int>(p.x), static_cast<int>(p.y)).r == pixel(none, 1280, 5, 5).r);
+}
+
+TEST_CASE(
+    "MapLabelRenderer: ivory towns and ink territories stay distinct on snow forest and political colours") {
+    const SdfAtlas atlas = make_block_atlas();
+    MapLabel city;
+    city.id = 7;
+    city.text = U"Тверь";
+    city.anchor = {750, 400, 0};
+    city.world_extent = 100;
+    city.width_per_px = measure_text(atlas, city.text, 1.0f);
+    MapLabel region = city;
+    region.id = 200001;
+    region.kind = LabelKind::Region;
+    region.text = U"РУССКОЕ ЦАРСТВО";
+    // At x=450 the 69px country name crossed the left edge. Compare complete
+    // country/city palettes here; edge rejection has dedicated layout tests.
+    region.anchor.x = 500;
+    region.world_extent = 200;
+    region.width_per_px = measure_text(atlas, region.text, 1.0f);
+    MapLabelSet set;
+    set.labels = {city, region};
+    set.province_labels = set.region_labels = 1;
+    CameraLimits limits;
+    limits.map_width = 1200;
+    limits.map_height = 800;
+    OrbitCamera camera(limits);
+    camera.set_focus(600, 400);
+    camera.set_distance(450);
+    auto renderer = make_renderer(1280, 720);
+    auto labels = MapLabelRenderer::create(*renderer, make_block_atlas(), std::move(set));
+    REQUIRE(labels.has_value());
+    LabelLayoutInput input = camera_input(camera, 1280, 720);
+    const LabelStyle style = legible_label_style();
+    for (const Color background :
+         {Color{0.92f, 0.91f, 0.86f, 1}, Color{0.06f, 0.12f, 0.08f, 1}, Color{0.45f, 0.10f, 0.40f, 1}}) {
+        REQUIRE(renderer->begin_frame(background));
+        labels.value()->draw(input, style, legible_label_theme());
+        const auto pixels = renderer->capture();
+        renderer->end_frame();
+        REQUIRE(labels.value()->last_placed().size() == 2);
+        for (const PlacedLabel& placed : labels.value()->last_placed()) {
+            std::vector<TextQuadGeometry> geometry;
+            layout_text(labels.value()->atlas(),
+                        placed.label->text,
+                        placed.size_px,
+                        placed.x,
+                        placed.text_y + placed.size_px * 0.33f,
+                        geometry,
+                        placed.spacing_em);
+            REQUIRE_FALSE(geometry.empty());
+            const auto& glyph = geometry.front();
+            const int y = static_cast<int>(glyph.y + glyph.h * 0.5f);
+            const Rgb fill = pixel(pixels, 1280, static_cast<int>(glyph.x + glyph.w * 0.5f), y);
+            const Rgb outline = pixel(pixels,
+                                      1280,
+                                      static_cast<int>(glyph.x + glyph.w * 0.5f),
+                                      static_cast<int>(glyph.y + 2.0f * placed.size_px / 40.0f));
+            if (placed.label->kind == LabelKind::Region) {
+                check_country_glyphs(placed, labels.value()->atlas(), input);
+                CHECK(fill.r < 65);
+                CHECK(fill.g < 65);
+                CHECK(outline.r > fill.r + 65);
+                CHECK(outline.g > fill.g + 65);
+            } else {
+                CHECK(fill.r > 210);
+                CHECK(fill.g > 180);
+                CHECK(outline.r < 120);
+                CHECK(outline.g < 120);
+            }
+            if (placed.label->kind == LabelKind::Province && background.r > 0.9f) {
+                // Both points lie outside the first glyph. Only the inner one crosses the wash.
+                const float start = placed.x - placed.width_px * 0.5f;
+                const float margin = placed.size_px * style.province_underlay_em;
+                const int line = static_cast<int>(placed.text_y);
+                const auto near_text = pixel(pixels, 1280, static_cast<int>(start - margin * 0.25f), line);
+                const auto beyond = pixel(pixels, 1280, static_cast<int>(start - margin - 2.0f), line);
+                CHECK(near_text.r < 160);
+                CHECK(beyond.r > 220);
+            }
+        }
+    }
+    input.highlighted_id = city.id;
+    REQUIRE(renderer->begin_frame({0.92f, 0.91f, 0.86f, 1}));
+    labels.value()->draw(input, style, legible_label_theme());
+    const auto selected = renderer->capture();
+    renderer->end_frame();
+    const auto& first = labels.value()->last_placed().front();
+    CHECK(first.label->id == city.id);
+    std::vector<TextQuadGeometry> glyphs;
+    layout_text(labels.value()->atlas(),
+                city.text,
+                first.size_px,
+                first.x,
+                first.text_y + first.size_px * 0.33f,
+                glyphs,
+                first.spacing_em);
+    REQUIRE_FALSE(glyphs.empty());
+    CHECK(pixel(selected,
+                1280,
+                static_cast<int>(glyphs[0].x + glyphs[0].w * 0.5f),
+                static_cast<int>(glyphs[0].y + glyphs[0].h * 0.5f))
+              .r > 245);
 }
 
 TEST_CASE("SDF text renderer: a soft halo fades out instead of ending in a hard outline") {

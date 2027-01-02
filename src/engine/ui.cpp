@@ -4,6 +4,7 @@
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/engine/key_binding.hpp"
 #include "pat/engine/window.hpp"
 
 #include <RmlUi/Core.h>
@@ -367,7 +368,62 @@ scan_directory(const std::filesystem::path& file) {
 
 }  // namespace
 
+std::string key_binding_id(int scancode) {
+    return key_binding_id(map_key(scancode));
+}
+
 struct UiContext::Impl {
+    struct ActivationListener : Rml::EventListener {
+        Impl* owner = nullptr;
+        void ProcessEvent(Rml::Event& event) override {
+            if (!owner->accept_feedback) {
+                return;
+            }
+            if (event.GetId() == Rml::EventId::Click && event.GetParameter<int>("button", 0) != 0) {
+                return;
+            }
+            if (event.GetId() == Rml::EventId::Keydown) {
+                const int key = event.GetParameter<int>("key_identifier", 0);
+                if (key != Rml::Input::KI_RETURN && key != Rml::Input::KI_NUMPADENTER &&
+                    key != Rml::Input::KI_SPACE) {
+                    return;
+                }
+            }
+            // Walk once, so clicking a nested icon/text cannot also sound its parent button.
+            Rml::Element* action = nullptr;
+            for (auto* element = event.GetTargetElement(); element != nullptr;
+                 element = element->GetParentNode()) {
+                if (element->HasAttribute("disabled") || element->IsPseudoClassSet("disabled") ||
+                    element->IsClassSet("is-disabled") || element->IsClassSet("unavailable") ||
+                    element->GetAttribute<Rml::String>("aria-disabled", "") == "true") {
+                    return;
+                }
+                if (action == nullptr &&
+                    (element->HasAttribute("data-event-click") || element->HasAttribute("data-ui-sound") ||
+                     element->GetTagName() == "button")) {
+                    action = element;
+                }
+            }
+            if (action == nullptr) {
+                return;
+            }
+            const auto sound = action->GetAttribute<Rml::String>("data-ui-sound", "");
+            if (sound == "none") {
+                return;
+            }
+            if (sound == "confirm") {
+                owner->feedback = Activation::Confirm;
+            } else if (sound == "paper") {
+                owner->feedback = Activation::Paper;
+            } else {
+                owner->feedback = Activation::Click;
+            }
+        }
+    } activation_listener;
+    std::function<void(Activation)> on_activation;
+    std::optional<Activation> feedback;
+    bool accept_feedback = false;
+    bool dispatching_input = false;
     UiSystemInterface system;
     UiFileInterface files;
     std::unique_ptr<Rml::RenderInterface> render;
@@ -376,10 +432,13 @@ struct UiContext::Impl {
     float scale = 1.0f;
     bool initialised = false;
 
-    explicit Impl(Window* window) : system(window) {}
+    explicit Impl(Window* window) : system(window) { activation_listener.owner = this; }
 
     ~Impl() {
         if (context != nullptr) {
+            auto* root = context->GetRootElement();
+            root->RemoveEventListener(Rml::EventId::Click, &activation_listener, true);
+            root->RemoveEventListener(Rml::EventId::Keydown, &activation_listener, true);
             documents.clear();
             Rml::RemoveContext("main");
             context = nullptr;
@@ -452,10 +511,33 @@ UiContext::create(IRenderer& renderer, Window* window, const UiDesc& desc) {
     impl->system.install_cursors(desc.cursor_directory);
     impl->scale = desc.ui_scale;
     impl->context->SetDensityIndependentPixelRatio(desc.ui_scale);
+    auto* root = impl->context->GetRootElement();
+    root->AddEventListener(Rml::EventId::Click, &impl->activation_listener, true);
+    root->AddEventListener(Rml::EventId::Keydown, &impl->activation_listener, true);
     return R::ok(std::unique_ptr<UiContext>(new UiContext(std::move(impl))));
 }
 
 bool UiContext::handle_event(const Event& e) {
+    // Capture only trusted input translated here, then emit after the action has finished.
+    // Model callbacks may replace/cancel the generic cue. No element survives dispatch in this state.
+    impl_->feedback.reset();
+    impl_->dispatching_input = true;
+    impl_->accept_feedback = true;
+    if (const auto* key = std::get_if<event::Key>(&e)) {
+        impl_->accept_feedback = key->down && !key->repeat;
+    }
+    struct FinishFeedback {
+        Impl& impl;
+        ~FinishFeedback() {
+            impl.accept_feedback = false;
+            impl.dispatching_input = false;
+            const auto feedback = impl.feedback;
+            impl.feedback.reset();
+            if (feedback && impl.on_activation) {
+                impl.on_activation(*feedback);
+            }
+        }
+    } finish{*impl_};
     Rml::Context* ctx = impl_->context;
     // RmlUi returns true when the event was NOT consumed by the UI.
     if (const auto* move = std::get_if<event::MouseMove>(&e)) {
@@ -482,6 +564,22 @@ bool UiContext::handle_event(const Event& e) {
         ctx->SetDimensions(Rml::Vector2i(resized->pixel_w, resized->pixel_h));
     }
     return false;
+}
+
+void UiContext::set_activation_handler(std::function<void(Activation)> handler) {
+    impl_->on_activation = std::move(handler);
+}
+
+void UiContext::set_activation_feedback(std::optional<Activation> feedback) {
+    impl_->feedback = impl_->accept_feedback ? feedback : std::nullopt;
+}
+
+void UiContext::notify_activation(Activation activation) {
+    if (impl_->dispatching_input) {
+        set_activation_feedback(activation);
+    } else if (impl_->on_activation) {
+        impl_->on_activation(activation);
+    }
 }
 
 void UiContext::resize(PixelSize pixels, float ui_scale) {

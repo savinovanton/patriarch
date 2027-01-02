@@ -7,6 +7,8 @@
 #include <limits>
 #include <map>
 
+#include "road_path.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -23,32 +25,18 @@ float random_unit(core::Pcg32& random) {
     return static_cast<float>(random.next_u32() >> 8U) / 16777216.0f;
 }
 
-bool append_path(std::vector<RoadTrafficPoint>& points, std::span<const mapdata::PixelPoint> path) {
+bool append_path(std::vector<RoadTrafficPoint>& points,
+                 const mapdata::RoadPolyline& road,
+                 const detail::RoadPathContext& context) {
+    if (!detail::checked_road_chain(road.points)) {
+        return false;
+    }
+    const auto path = detail::road_path(road, context);
     const std::size_t base = points.size();
     if (path.size() < 2 || path.size() > std::numeric_limits<std::uint32_t>::max() - base) {
         return false;
     }
-    constexpr std::uint32_t kMaxRoadMapExtent = 65535;  // build_road_network's coordinate range.
-    float along = 0.0f;
-    for (const auto& pixel : path) {
-        if (pixel.x >= kMaxRoadMapExtent || pixel.y >= kMaxRoadMapExtent) {
-            points.resize(base);
-            return false;
-        }
-        const float x = static_cast<float>(pixel.x) + 0.5f;
-        const float y = static_cast<float>(pixel.y) + 0.5f;
-        if (points.size() > base) {
-            const auto& previous = points.back();
-            const float dx = std::abs(x - previous.x);
-            const float dy = std::abs(y - previous.y);
-            along += std::hypot(dx, dy);
-            if (dx > 1.0f || dy > 1.0f || along <= previous.along) {
-                points.resize(base);
-                return false;
-            }
-        }
-        points.push_back({x, y, along});
-    }
+    points.insert(points.end(), path.begin(), path.end());
     return true;
 }
 
@@ -89,6 +77,7 @@ RoadTrafficSite make_site(std::span<const RoadTrafficPoint> path,
 
 RoadTrafficLayout layout_road_traffic(std::span<const mapdata::RoadPolyline> roads,
                                       std::span<const mapdata::SettlementSite> settlements) {
+    const detail::RoadPathContext context(roads);
     std::map<std::uint16_t, SettlementRank> ranks;
     for (const auto& settlement : settlements) {
         if (settlement.province != 0 && settlement.rank < SettlementRank::Count) {
@@ -122,7 +111,7 @@ RoadTrafficLayout layout_road_traffic(std::span<const mapdata::RoadPolyline> roa
             break;
         }
         const auto base = static_cast<std::uint32_t>(out.points.size());
-        if (!append_path(out.points, route.road->points)) {
+        if (!append_path(out.points, *route.road, context)) {
             continue;
         }
         const auto path = std::span<const RoadTrafficPoint>(out.points).subspan(base);

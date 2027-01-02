@@ -83,6 +83,9 @@ struct MapViewDesc {
     std::span<const mapdata::CityLandmark> landmarks;
     /// Reserve worst-case visible tree capacity only for close, locked capture shots.
     bool lock_scenery = false;
+    /// Optional tiling oak image for the desk outside the physical map sheet. Empty preserves the
+    /// ordinary landscape/capture background. A missing image also keeps that background.
+    std::filesystem::path desk_texture;
 };
 
 /// Per-frame inputs of the map renderer.
@@ -145,7 +148,7 @@ struct MapStyle {
     float wind_azimuth_deg = 60.0f;
     /// Tree sway amplitude (E36-T05), 0 = still .. 1 = full; uses the forest instances and frame time.
     float wind = 0.0f;
-    /// Drifting cloud shadows across the land (E36-T05), 0 = none .. 1 = full; uses frame time.
+    /// Wind-driven clouds and their shadows, 0 = none .. 1 = full. Zooming in leaves just shadows.
     float clouds = 0.0f;
     /// Farmland in strips near the camera (E5-A9), 0 = none .. 1 = full: patches of the three-field rotation
     /// on the plains, ploughed in strips along a hash of the patch or the contour lines; green and yellow in
@@ -294,6 +297,11 @@ struct TextQuad {
     TextQuadGeometry geometry;
     Color color{1, 1, 1, 1};
     Color outline{0, 0, 0, 1};
+    /// A positive value draws a soft text underlay with this fraction of its width fading at each end.
+    float underlay_fade = 0.0f;
+    /// Unit vector along the glyph baseline. Rotate about the centre, preserving the atlas UVs.
+    float axis_x = 1.0f;
+    float axis_y = 0.0f;
 };
 
 /// Shape of the halo (the "outline" colour of a TextQuad) around the glyphs, in fractions of the font size.
@@ -337,8 +345,11 @@ public:
     /// Copies the current target to RGBA8 pixels (row-major, top row first). Call between the last
     /// draw and end_frame(). Slow; for tests and screenshots only.
     [[nodiscard]] virtual std::vector<std::uint8_t> capture() = 0;
-    /// Finishes the frame and presents it.
-    virtual void end_frame() = 0;
+    /// Finishes the frame and submits it for presentation (or flushes an offscreen target).
+    /// Returns false without an active frame or when presentation fails. A non-failing status from
+    /// an invisible/occluded window still counts as accepted; this does not promise screen visibility.
+    /// Callers that do not need a presentation barrier may ignore the result.
+    virtual bool end_frame() = 0;
 
     virtual void set_vsync(bool enabled) = 0;
     [[nodiscard]] virtual bool vsync() const = 0;

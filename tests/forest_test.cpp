@@ -8,10 +8,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <numeric>
 #include <set>
+#include <utility>
 #include <vector>
 
 using namespace pat::engine;
@@ -23,6 +25,93 @@ Mat4 view_proj_looking_at(Vec3 eye, Vec3 target) {
 }
 
 }  // namespace
+
+TEST_CASE("build_woodland_texture: two distinct profiles retain gaps and a consistent coverage mask") {
+    const auto texture = build_woodland_texture();
+    REQUIRE(texture.size() == static_cast<std::size_t>(kWoodlandTextureSize * kWoodlandTextureSize));
+    CHECK(texture == build_woodland_texture());
+    std::size_t gaps = 0, fir_only = 0, birch_only = 0, shared = 0, bad_masks = 0;
+    for (const auto texel : texture) {
+        const bool fir = (texel & 255U) != 0;
+        const bool birch = (texel & 65280U) != 0;
+        const auto mask = (fir ? 255U : 0U) | (birch ? 65280U : 0U);
+        bad_masks += ((texel >> 16U) != mask) ? 1U : 0U;
+        gaps += (!fir && !birch) ? 1U : 0U;
+        fir_only += (fir && !birch) ? 1U : 0U;
+        birch_only += (birch && !fir) ? 1U : 0U;
+        shared += (fir && birch) ? 1U : 0U;
+    }
+    CHECK(bad_masks == 0);
+    CHECK(gaps > texture.size() / 8);
+    CHECK(shared > texture.size() / 8);
+    CHECK(fir_only > 0);
+    CHECK(birch_only > 0);
+}
+
+TEST_CASE("build_canopy_texture: crown groups stay smooth periodic and resolved through the mip handoff") {
+    const auto texture = build_canopy_texture();
+    constexpr int size = kCanopyTextureSize;
+    REQUIRE(texture.size() == static_cast<std::size_t>(size * size));
+    CHECK(texture == build_canopy_texture());
+    const auto channel = [&](int x, int y, unsigned shift) {
+        const auto texel = texture[static_cast<std::size_t>(((y + size) % size) * size + (x + size) % size)];
+        return static_cast<int>((texel >> shift) & 255U);
+    };
+    std::uint64_t fine_energy = 0;
+    std::uint64_t group_energy = 0;
+    int distinct_tops = 0;
+    std::vector<float> groups;
+    groups.reserve(texture.size());
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            // RGB retains the original signed finite differences and fine height contract.
+            const auto red = std::clamp(128 + channel(x - 1, y, 16) - channel(x + 1, y, 16), 0, 255);
+            const auto green = std::clamp(128 + channel(x, y - 1, 16) - channel(x, y + 1, 16), 0, 255);
+            CHECK(std::abs(channel(x, y, 0) - red) <= 2);
+            CHECK(std::abs(channel(x, y, 8) - green) <= 2);
+            const auto accumulate = [&](unsigned shift) {
+                const int dx = channel(x + 1, y, shift) - channel(x, y, shift);
+                const int dy = channel(x, y + 1, shift) - channel(x, y, shift);
+                return static_cast<std::uint64_t>(dx * dx + dy * dy);
+            };
+            const auto peak = channel(x, y, 16);
+            if (peak > 48 && peak > channel(x - 1, y, 16) && peak >= channel(x + 1, y, 16) &&
+                peak > channel(x, y - 1, 16) && peak >= channel(x, y + 1, 16)) {
+                ++distinct_tops;
+            }
+            fine_energy += accumulate(16);
+            group_energy += accumulate(24);
+            groups.push_back(static_cast<float>(channel(x, y, 24)));
+        }
+        // A seam is only an ordinary one-texel step, including where the next repeat begins.
+        CHECK(std::abs(channel(0, y, 24) - channel(size - 1, y, 24)) <= 24);
+        CHECK(std::abs(channel(y, 0, 24) - channel(y, size - 1, 24)) <= 24);
+    }
+    // A single smooth dome per cell would erase every secondary treetop on the regional map.
+    CHECK(distinct_tops > 16 * 16);
+    CHECK(fine_energy > 0);
+    CHECK(group_energy > 0);
+    CHECK(group_energy < fine_energy / 2);
+    // The existing GPU texture uses linear box-filtered mips. Wide crown groups must not
+    // disappear at the footprint where the individual fine crowns begin averaging away.
+    int edge = size;
+    for (int mip = 0; mip < 3; ++mip) {
+        const int next_edge = edge / 2;
+        std::vector<float> next(static_cast<std::size_t>(next_edge * next_edge));
+        for (int y = 0; y < next_edge; ++y) {
+            for (int x = 0; x < next_edge; ++x) {
+                const auto top = static_cast<std::size_t>((y * 2) * edge + x * 2);
+                const auto bottom = top + static_cast<std::size_t>(edge);
+                next[static_cast<std::size_t>(y * next_edge + x)] =
+                    (groups[top] + groups[top + 1] + groups[bottom] + groups[bottom + 1]) * 0.25f;
+            }
+        }
+        groups = std::move(next);
+        edge = next_edge;
+    }
+    const auto [low, high] = std::minmax_element(groups.begin(), groups.end());
+    CHECK(*high - *low >= 64.0f);
+}
 
 TEST_CASE("build_tree_meshes: three kinds, a full and a simple model each, inside the unit tree") {
     const TreeMeshes meshes = build_tree_meshes();

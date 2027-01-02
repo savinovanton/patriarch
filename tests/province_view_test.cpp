@@ -243,3 +243,14 @@ TEST_CASE("province view: ownership kind supplies factual subtitle and no dynast
         CHECK(holding.world.compute_hash() == before);
     }
 }
+
+TEST_CASE("Province owner portrait uses the same identity artwork as the character card") {
+    Holding holding;
+    holding.world.set_character_portrait(holding.head, 1);
+    const auto& loc = test::ui_localizer();
+    const auto view =
+        pat::game::province_snapshot(loc, holding.world, holding.province, EconomyRules::defaults());
+    const auto person = pat::game::character_snapshot(loc, holding.world, holding.head);
+    REQUIRE_FALSE(person.portrait_file.empty());
+    CHECK(view.owner_portrait_file == person.portrait_file);
+}

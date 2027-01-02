@@ -48,6 +48,7 @@ public:
         std::size_t provinces = 0;
         std::span<const sim::ProvinceId> map_to_world{};
         std::function<void(sim::ProvinceId)> focus{};
+        std::filesystem::path art{"assets/ui/patriarch/art"};
     };
 
     [[nodiscard]] static core::Result<std::unique_ptr<ArmyWindows>>

@@ -2,6 +2,7 @@
 
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/campaign_menu.hpp"
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/event_view.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/hud_view.hpp"
@@ -213,7 +214,9 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
             event.text = loc.format(peace_hint ? kPeaceHint : "ui.alpha.council.text",
                                     {loc::Arg("house", house_name)});
             if (const auto name = game::character_display_name(world, head); !name.empty()) {
-                event.portrait = "portrait_head_of_dynasty.jpg";
+                event.portrait = game::CharacterPortraitIndex(world).file(head);
+                if (event.portrait.empty())
+                    event.portrait = "portrait_head_of_dynasty.jpg";
                 event.speaker = name.substr(0, name.find(' '));
                 event.speaker_role = loc.format("ui.alpha.council.speaker", {loc::Arg("house", house_gen)});
                 event.quote = loc.format("ui.alpha.council.quote");
@@ -286,11 +289,11 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
     return card;
 }
 
-game::EventOptionNames story_names(const loc::Localizer& loc,
-                                    const sim::World& world,
-                                    const content::ScenarioDefinition* campaign) {
+game::EventOptionNames
+story_names(const loc::Localizer& loc, const sim::World& world, const content::ScenarioDefinition* campaign) {
     namespace events = sim::events;
     game::EventOptionNames names;
+    names.campaign = campaign;
     names.scope_name = [&loc, &world, campaign](events::Scope scope) -> std::string {
         if (scope.kind == events::ScopeKind::Character) {
             return campaign ? game::campaign_person_name(*campaign, world, sim::CharacterId(scope.id), loc)

@@ -62,25 +62,58 @@ TEST_CASE("build_river_mesh: a strip of two vertices per point, smoothed and spl
     CHECK(river_width_texels(27) == doctest::Approx(3.0f));
 }
 
-TEST_CASE("roads mesh: checked chain stays at pixel centres and tracts are wider than trails") {
+TEST_CASE("roads mesh: rounded corners stay in checked pixels with unchanged widths and endpoints") {
     pat::mapdata::RoadPolyline road;
     road.points = {{5, 5}, {6, 5}, {6, 6}, {7, 7}};
+    const auto source = road.points;
     const auto trail = build_road_mesh(std::span(&road, 1));
-    REQUIRE(trail.vertices.size() == road.points.size() * 2);
-    CHECK(trail.indices.size() == (road.points.size() - 1) * 6);
+    REQUIRE(trail.vertices.size() > road.points.size() * 2);
+    REQUIRE(trail.vertices.size() % 2 == 0);
+    CHECK(trail.indices.size() == (trail.vertices.size() / 2 - 1) * 6);
     road.connection.kind = pat::mapdata::RoadKind::Tract;
     const auto tract = build_road_mesh(std::span(&road, 1));
-    for (std::size_t k = 0; k < road.points.size(); ++k) {
-        CHECK(trail.vertices[2 * k].x == static_cast<float>(road.points[k].x) + 0.5f);
-        CHECK(trail.vertices[2 * k].y == static_cast<float>(road.points[k].y) + 0.5f);
-        CHECK(tract.vertices[2 * k].half_width > trail.vertices[2 * k].half_width);
-        CHECK(std::hypot(trail.vertices[2 * k].tx, trail.vertices[2 * k].ty) == doctest::Approx(1.0f));
+    REQUIRE(tract.vertices.size() == trail.vertices.size());
+    CHECK(tract.indices == trail.indices);
+    CHECK(road.points == source);
+    const auto checked_pixel = [&](float x, float y) {
+        return std::ranges::any_of(source, [&](const auto p) {
+            return std::floor(x) == static_cast<float>(p.x) && std::floor(y) == static_cast<float>(p.y);
+        });
+    };
+    for (std::size_t k = 0; k < trail.vertices.size(); ++k) {
+        const auto& t = trail.vertices[k];
+        const auto& r = tract.vertices[k];
+        CHECK(r.x == t.x);
+        CHECK(r.y == t.y);
+        CHECK(r.along == t.along);
+        CHECK(t.half_width == doctest::Approx(0.22f));
+        CHECK(r.half_width == doctest::Approx(0.42f));
+        CHECK(t.seed == 0.0f);
+        CHECK(r.seed == 1.0f);
+        CHECK(t.side == (k % 2 == 0 ? -1.0f : 1.0f));
+        CHECK(std::hypot(t.tx, t.ty) == doctest::Approx(1.0f));
+        CHECK(checked_pixel(t.x, t.y));
+        if (k >= 2 && k % 2 == 0) {
+            const auto& previous = trail.vertices[k - 2];
+            CHECK(t.along > previous.along);
+            CHECK(t.along ==
+                  doctest::Approx(previous.along + std::hypot(t.x - previous.x, t.y - previous.y)));
+            for (int step = 1; step <= 8; ++step) {
+                const float f = static_cast<float>(step) / 8.0f;
+                CHECK(checked_pixel(std::lerp(previous.x, t.x, f), std::lerp(previous.y, t.y, f)));
+            }
+        }
     }
     for (auto index : tract.indices) {
         CHECK(index < tract.vertices.size());
     }
+    CHECK(trail.vertices.front().x == 5.5f);
+    CHECK(trail.vertices.front().y == 5.5f);
+    CHECK(trail.vertices.back().x == 7.5f);
+    CHECK(trail.vertices.back().y == 7.5f);
     CHECK(trail.vertices.front().along == 0.0f);
-    CHECK(trail.vertices.back().along == doctest::Approx(2.0f + std::sqrt(2.0f)));
+    CHECK(trail.vertices.back().along < 2.0f + std::sqrt(2.0f));
+    CHECK(trail.vertices.back().along > std::sqrt(8.0f));
     CHECK(build_road_mesh({}).indices.empty());
     road.points.resize(1);
     CHECK(build_road_mesh(std::span(&road, 1)).indices.empty());
@@ -91,10 +124,12 @@ TEST_CASE("road crossings mesh: consecutive ford points share a strip between th
     road.connection.kind = pat::mapdata::RoadKind::Tract;
     road.points = {{5, 5}, {6, 5}, {7, 6}, {8, 6}, {9, 6}, {10, 6}, {11, 6}, {12, 6}, {13, 6}};
     const auto roads = std::span(&road, 1);
-    const auto route = build_road_mesh(roads);
     CHECK(build_road_crossing_mesh(roads).vertices.empty());
 
     road.fords = {999, 8, 5, 1, 0, 1};
+    const auto annotated = road;
+    const auto route = build_road_mesh(roads);
+    REQUIRE(route.vertices.size() == road.points.size() * 2);
     const auto crossings = build_road_crossing_mesh(roads);
     REQUIRE(crossings.vertices.size() == 16);
     REQUIRE(crossings.indices.size() == 30);
@@ -130,12 +165,84 @@ TEST_CASE("road crossings mesh: consecutive ford points share a strip between th
         }
     }
     CHECK(crossings.vertices[2].along == doctest::Approx(1.0f / (1.0f + std::sqrt(2.0f))));
+    CHECK(road == annotated);
 
     road.fords = {999};
     CHECK(build_road_crossing_mesh(roads).indices.empty());
     road.points.resize(1);
     road.fords = {0};
     CHECK(build_road_crossing_mesh(roads).vertices.empty());
+}
+
+TEST_CASE("roads mesh: junctions and intersecting diagonals stay connected independent of road order") {
+    std::vector<pat::mapdata::RoadPolyline> roads(2);
+    roads[0].connection.a = 1;
+    roads[0].connection.b = 2;
+    roads[1].connection.a = 3;
+    roads[1].connection.b = 4;
+    SUBCASE("a branch meets the middle of a turning road") {
+        roads[0].points = {{4, 5}, {5, 5}, {5, 6}};
+        roads[1].points = {{5, 5}, {6, 5}};
+    }
+    SUBCASE("two diagonals meet between pixel centres") {
+        roads[0].points = {{4, 5}, {5, 5}, {6, 6}};
+        roads[1].points = {{4, 6}, {5, 6}, {6, 5}};
+    }
+    const auto source = roads;
+    const auto mesh = build_road_mesh(roads);
+    const auto traffic = layout_road_traffic(roads, {});
+    const std::size_t first_vertices = roads[0].points.size() * 2;
+    REQUIRE(mesh.vertices.size() == first_vertices + roads[1].points.size() * 2);
+    std::size_t vertex = 0;
+    for (const auto& road : roads) {
+        for (const auto p : road.points) {
+            for (std::size_t side = 0; side < 2; ++side) {
+                CHECK(mesh.vertices[vertex].x == static_cast<float>(p.x) + 0.5f);
+                CHECK(mesh.vertices[vertex].y == static_cast<float>(p.y) + 0.5f);
+                ++vertex;
+            }
+        }
+    }
+    CHECK(roads == source);
+    std::reverse(roads.begin(), roads.end());
+    const auto reversed = build_road_mesh(roads);
+    REQUIRE(reversed.vertices.size() == mesh.vertices.size());
+    const std::size_t second_vertices = reversed.vertices.size() - first_vertices;
+    for (std::size_t k = 0; k < mesh.vertices.size(); ++k) {
+        const auto& expected = mesh.vertices[k];
+        const auto& actual = reversed.vertices[k < first_vertices ? second_vertices + k : k - first_vertices];
+        CHECK(actual.x == expected.x);
+        CHECK(actual.y == expected.y);
+        CHECK(actual.tx == expected.tx);
+        CHECK(actual.ty == expected.ty);
+        CHECK(actual.along == expected.along);
+    }
+    const auto reversed_traffic = layout_road_traffic(roads, {});
+    CHECK(reversed_traffic.points == traffic.points);
+    CHECK(reversed_traffic.sites == traffic.sites);
+}
+
+TEST_CASE("roads mesh: sparse corners have a local fillet and keep the original attachments") {
+    pat::mapdata::RoadPolyline road;
+    road.points = {{5, 5}, {105, 5}, {105, 205}};
+    const auto mesh = build_road_mesh(std::span(&road, 1));
+    REQUIRE(mesh.vertices.size() > road.points.size() * 2);
+    CHECK(mesh.vertices.front().x == 5.5f);
+    CHECK(mesh.vertices.front().y == 5.5f);
+    CHECK(mesh.vertices.back().x == 105.5f);
+    CHECK(mesh.vertices.back().y == 205.5f);
+    for (std::size_t k = 2; k + 2 < mesh.vertices.size(); k += 2) {
+        CHECK(std::abs(mesh.vertices[k].x - 105.5f) <= 0.45001f);
+        CHECK(std::abs(mesh.vertices[k].y - 5.5f) <= 0.45001f);
+    }
+    CHECK(mesh.vertices.back().along > 299.0f);
+    CHECK(mesh.vertices.back().along < 300.0f);
+    CHECK(layout_road_traffic(std::span(&road, 1), {}).points.empty());
+
+    road.points = {{5, 5}, {6, 5}, {7, 5}};
+    const auto straight = build_road_mesh(std::span(&road, 1));
+    REQUIRE(straight.vertices.size() == road.points.size() * 2);
+    CHECK(straight.vertices.back().along == 2.0f);
 }
 
 TEST_CASE("river vessels: width selects the vessel and each key fixes its traffic independently") {
@@ -194,12 +301,19 @@ TEST_CASE("road traffic: tract carts and settlement traffic stay on the checked 
     CHECK(layout.sites[1].kind == RoadTrafficKind::Pedestrians);
     CHECK(layout.sites[2].kind == RoadTrafficKind::Herd);
 
-    REQUIRE(layout.points.size() == road.points.size());
+    const auto ribbon = build_road_mesh(roads);
+    REQUIRE(layout.points.size() > road.points.size());
+    REQUIRE(ribbon.vertices.size() == layout.points.size() * 2);
     CHECK(layout.points.front().along == 0.0f);
+    CHECK(layout.points.front().x == 0.5f);
+    CHECK(layout.points.front().y == 2.5f);
+    CHECK(layout.points.back().x == 30.5f);
+    CHECK(layout.points.back().y == 3.5f);
     for (std::size_t k = 0; k < layout.points.size(); ++k) {
         const auto& point = layout.points[k];
-        CHECK(point.x == static_cast<float>(road.points[k].x) + 0.5f);
-        CHECK(point.y == static_cast<float>(road.points[k].y) + 0.5f);
+        CHECK(point.x == ribbon.vertices[2 * k].x);
+        CHECK(point.y == ribbon.vertices[2 * k].y);
+        CHECK(point.along == ribbon.vertices[2 * k].along);
         if (k > 0) {
             const auto& previous = layout.points[k - 1];
             const float length = std::hypot(point.x - previous.x, point.y - previous.y);

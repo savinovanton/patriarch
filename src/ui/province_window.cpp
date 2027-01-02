@@ -197,7 +197,10 @@ struct ProvinceWindow::Impl {
         state_detail = available ? snapshot.state_detail : Rml::String{};
         owner_name = snapshot.owner_name;
         owner_detail = snapshot.owner_detail;
-        owner_portrait = snapshot.owner_portrait ? portrait_decorator : "none";
+        owner_portrait = !snapshot.owner_portrait_file.empty()
+                             ? "image(" + art + "/" + snapshot.owner_portrait_file + " cover)"
+                         : snapshot.owner_portrait ? portrait_decorator
+                                                   : "none";
         income_last_month = available ? economy.income_last_month.explanation.value : Rml::String{};
         slots = available ? economy.slots.explanation.value : Rml::String{};
         free_slots = available ? economy.empty_slots.explanation.value : Rml::String{};

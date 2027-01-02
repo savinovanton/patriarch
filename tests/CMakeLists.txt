@@ -148,6 +148,7 @@ add_executable(patriarch_tests
     content_loader_test.cpp
     core_path_utf8_test.cpp
     core_bytes_test.cpp
+    launch_sequence_test.cpp
     core_file_io_test.cpp
     cli_args_test.cpp
     core_smoke.cpp
@@ -539,6 +540,8 @@ if(PATRIARCH_BUILD_ENGINE)
         feud_window_test.cpp
         feud_notices_test.cpp
         labels_test.cpp
+        image_file_test.cpp
+        polity_lettering_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp
         marriage_dialog_test.cpp
@@ -583,6 +586,7 @@ if(PATRIARCH_BUILD_ENGINE)
         save_loader_test.cpp
         save_recovery_test.cpp
         campaign_start_test.cpp
+        campaign_shortcuts_test.cpp
         campaign_menu_test.cpp
         army_commander_view_test.cpp
         army_map_view_test.cpp

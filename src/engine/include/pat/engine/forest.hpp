@@ -54,8 +54,12 @@ struct TreeMeshes {
 [[nodiscard]] TreeMeshes build_tree_meshes();
 
 inline constexpr int kCanopyTextureSize = 128;
-/// Seamlessly tiling crown relief for the distant forest: RGBA8 signed slopes in RG, crown height in B.
+/// Seamless RGBA8 canopy. RG encodes fine slopes, B the crown height, A the height of crown groups.
 [[nodiscard]] std::vector<std::uint32_t> build_canopy_texture();
+
+inline constexpr int kWoodlandTextureSize = 512;
+/// County-scale stands, tiled and mip-filtered. RG = spruce and birch heights, BA = coverage.
+[[nodiscard]] std::vector<std::uint32_t> build_woodland_texture();
 
 /// Size of TreeInstance in terrain.hlsl (written by the compute pass, read by the tree vertex shader).
 inline constexpr std::size_t kTreeInstanceBytes = 16;

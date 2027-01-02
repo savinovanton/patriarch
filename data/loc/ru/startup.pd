@@ -1,0 +1,7 @@
+format_version = 1
+
+ui.startup.launching = "Игра запускается…"
+ui.startup.map = "Подготавливаем мир…"
+ui.startup.renderer = "Подготавливаем карту…"
+ui.startup.interface = "Подготавливаем интерфейс…"
+ui.startup.menu = "Открываем главное меню…"

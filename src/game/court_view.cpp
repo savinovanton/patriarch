@@ -27,11 +27,7 @@ ui::CourtPerson person(const CourtContext& ctx, sim::CharacterId id, sim::Dynast
         name = ctx.loc.format("chronicle.unknown_person");
     if (!at_decision.valid() && ctx.world.exists(id))
         at_decision = ctx.world.characters().dynasty[id.index()];
-    std::string portrait;
-    if (ctx.world.exists(id) && ctx.names.campaign && ctx.names.campaign->people_rules) {
-        portrait = detail::portrait_file(ctx.names.campaign->people_rules->names,
-                                         ctx.world.characters().portrait[id.index()]);
-    }
+    auto portrait = ctx.portrait_index().file(id);
     return {family_id(ctx.world, id),
             std::move(name),
             campaign_house_display_name(ctx.loc, ctx.world, at_decision, ctx.names),

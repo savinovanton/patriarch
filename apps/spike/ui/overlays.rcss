@@ -40,7 +40,9 @@
     font-family: $serif;
     font-size: $type_28;
     letter-spacing: 5dp;
-    color: $text;
+    color: $gold;
+    font-weight: bold;
+    font-effect: outline(1dp $ink);
     white-space: nowrap;
 }
 
@@ -49,7 +51,8 @@
     font-size: $type_12;
     font-weight: bold;
     letter-spacing: 3dp;
-    color: $text;
+    color: $light;
+    font-effect: outline(1dp $ink);
     white-space: nowrap;
 }
 
@@ -69,7 +72,9 @@
     top: 0;
     width: 207dp;
     height: 58dp;
+    box-sizing: border-box;
     background-color: $ink;
+    border: 1dp $gold;
     border-radius: $radius;
     pointer-events: none;
 }
@@ -89,7 +94,7 @@
     width: 150dp;
     font-family: $serif;
     font-size: $type_25;
-    color: $light;
+    color: $gold;
     white-space: nowrap;
 }
 

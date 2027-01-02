@@ -22,13 +22,13 @@
     <div id="summary-header-rule" class="summary-divider"></div>
     <div id="summary-footer-rule" class="summary-divider"></div>
 
-    <button id="tab-score" class="btn summary-tab" data-class-btn-primary="tab == 0" data-event-click="tab_pick(0)">
+    <button id="tab-score" class="btn summary-tab" data-class-btn-primary="tab == 0" data-ui-sound="paper" data-event-click="tab_pick(0)">
         <span>{{ rev | summary_tr('ui.summary.score') }}</span>
     </button>
-    <button id="tab-chronicle" class="btn summary-tab" data-class-btn-primary="tab == 1" data-event-click="tab_pick(1)">
+    <button id="tab-chronicle" class="btn summary-tab" data-class-btn-primary="tab == 1" data-ui-sound="paper" data-event-click="tab_pick(1)">
         <span>{{ rev | summary_tr('ui.summary.chronicle') }}</span>
     </button>
-    <button id="tab-decisions" class="btn summary-tab" data-class-btn-primary="tab == 2" data-event-click="tab_pick(2)">
+    <button id="tab-decisions" class="btn summary-tab" data-class-btn-primary="tab == 2" data-ui-sound="paper" data-event-click="tab_pick(2)">
         <span>{{ rev | summary_tr('ui.summary.decisions') }}</span>
     </button>
 

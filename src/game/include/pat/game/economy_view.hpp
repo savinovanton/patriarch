@@ -13,6 +13,10 @@
 #include <string>
 #include <string_view>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::game {
 
 struct EconomyViewOptions {
@@ -24,6 +28,7 @@ struct EconomyViewOptions {
     std::function<std::string(sim::ProvinceId)> province_name;
     std::function<std::string(sim::DynastyId)> dynasty_name;
     std::function<std::string(sim::CharacterId)> character_name;
+    const content::ScenarioDefinition* campaign = nullptr;
 };
 
 /// Recorded state gets a one-term explanation; computed queries retain the simulation breakdown.

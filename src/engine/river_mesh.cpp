@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "road_path.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -11,6 +13,7 @@ struct P {
     float x;
     float y;
     float w;  ///< Half width, texels.
+    float along = 0.0f;
 };
 
 float road_half_width(bool tract) {
@@ -54,7 +57,7 @@ float seed_of(std::uint16_t id) {
     return static_cast<float>(h & 0xFFFFU) / 65535.0f;
 }
 
-void append_strip(RiverMesh& mesh, std::span<const P> points, float seed) {
+void append_strip(RiverMesh& mesh, std::span<const P> points, float seed, bool stored_along = false) {
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     float along = 0.0f;
     for (std::size_t k = 0; k < points.size(); ++k) {
@@ -70,7 +73,9 @@ void append_strip(RiverMesh& mesh, std::span<const P> points, float seed) {
             tx = 1.0f;
             ty = 0.0f;
         }
-        if (k > 0) {
+        if (stored_along) {
+            along = points[k].along;
+        } else if (k > 0) {
             along += std::hypot(points[k].x - points[k - 1].x, points[k].y - points[k - 1].y);
         }
         for (const float side : {-1.0f, 1.0f}) {
@@ -132,18 +137,23 @@ RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
 
 RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads) {
     RiverMesh mesh;
+    const detail::RoadPathContext context(roads);
     for (const auto& road : roads) {
         if (road.points.size() < 2) {
             continue;
         }
         const bool tract = road.connection.kind == mapdata::RoadKind::Tract;
         const float half_width = road_half_width(tract);
-        std::vector<P> points;
-        points.reserve(road.points.size());
-        for (const auto& p : road.points) {
-            points.push_back(road_point(p, half_width));
+        const auto path = detail::road_path(road, context);
+        if (path.size() < 2) {
+            continue;
         }
-        append_strip(mesh, points, tract ? 1.0f : 0.0f);
+        std::vector<P> points;
+        points.reserve(path.size());
+        for (const auto& p : path) {
+            points.push_back({p.x, p.y, half_width, p.along});
+        }
+        append_strip(mesh, points, tract ? 1.0f : 0.0f, true);
     }
     return mesh;
 }

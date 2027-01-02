@@ -1,5 +1,6 @@
 #include "pat/game/province_view.hpp"
 
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/treasury_orders.hpp"
 #include "pat/game/world_view.hpp"
@@ -57,6 +58,7 @@ void describe_owner(const loc::Localizer& loc,
                  Arg("age", age_in_years(world.characters().birth_date[head.index()], world.today()))});
             out.owner_character = ui::FamilyId(head.value());
             out.owner_portrait = true;
+            out.owner_portrait_file = CharacterPortraitIndex(world, names.campaign).file(head);
         } else {
             out.owner_detail = loc.format("ui.province_window.view.owner.no_head");
         }

@@ -470,6 +470,7 @@ TEST_CASE("family tree window: left drag pans both axes at reference scales and 
         const auto initial = f.el(root.c_str())->GetAbsoluteOffset();
         const float scale = f.ui->context()->GetDensityIndependentPixelRatio();
         auto* viewport = f.el("family-viewport");
+        CHECK(viewport->GetComputedValues().cursor() == "arrow");
         // The root is centered horizontally and begins 20 dp below the top of the tree.
         const Rml::Vector2f start{viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() - 40 * scale,
                                   viewport->GetAbsoluteTop() + 10 * scale};
@@ -486,6 +487,7 @@ TEST_CASE("family tree window: left drag pans both axes at reference scales and 
             f.move_mouse(from);
             f.mouse_button(from, true);
             f.move_mouse(from + motion);
+            CHECK(viewport->GetComputedValues().cursor() == "arrow");
             f.mouse_button(from + motion, false);
             const auto panned = f.el(root.c_str())->GetAbsoluteOffset();
             CHECK(std::abs(panned.x - initial.x - motion.x) <= 1.0f);

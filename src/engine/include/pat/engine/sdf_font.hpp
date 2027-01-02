@@ -36,6 +36,11 @@ struct SdfGlyph {
 /// 0.84 S across with a stroke of about 0.08 S. Whoever draws it should check `SdfAtlas::find()` first.
 inline constexpr char32_t kMarkerGlyph = 0x25C7;
 
+/// Filled capital star (U+2605), with five slender rays and a solid centre. Like kMarkerGlyph,
+/// it is synthetic, centred on the pen/baseline and has zero advance. Its SDF uses the same
+/// padding and engine outline; fill/outline colours belong to the label renderer.
+inline constexpr char32_t kCapitalMarkerGlyph = 0x2605;
+
 struct SdfAtlas {
     int width = 0;
     int height = 0;
@@ -54,7 +59,7 @@ struct SdfAtlasOptions {
     int font_px = 40;
     int spread = 8;
     int max_width = 1024;
-    bool marker_glyph = true;  ///< add the synthetic diamond of kMarkerGlyph
+    bool marker_glyph = true;  ///< add the synthetic city diamond and capital star
     /// Inclusive code point ranges to include. The default covers Basic Latin, Cyrillic (incl. Ё/ё) and
     /// the punctuation used in names and numbers.
     std::vector<std::pair<char32_t, char32_t>> ranges = {{0x20, 0x7E},

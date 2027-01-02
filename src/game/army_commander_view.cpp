@@ -24,6 +24,7 @@ std::optional<ui::CommanderView> build_commander_view(const ArmyContext& ctx, si
     ui::CommanderView view;
     view.name = ctx.names.campaign ? person.full_name() : army_person(ctx, unit->commander);
     view.initials = ui::monogram(view.name);
+    view.portrait = person.portrait_file;
     view.subtitle =
         ctx.loc.format("ui.army.commander.subtitle",
                        {loc::Arg("role", ctx.loc.format(person.role)),

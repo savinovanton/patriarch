@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace pat::spike {
 
@@ -31,6 +32,7 @@ public:
 
     [[nodiscard]] bool active() const { return previous_.has_value(); }
     [[nodiscard]] ui::PauseMenu& window() const { return *window_; }
+    void set_pause_handler(std::function<void(bool)> handler) { on_pause_ = std::move(handler); }
     void open();
     /// An order may have paused the game before the player requested exit.
     void request_quit(std::optional<sim::Speed> resume_speed = std::nullopt);
@@ -57,6 +59,7 @@ private:
     std::uint64_t version_ = 0;
     game::MenuSave save_;
     bool writing_ = false;
+    std::function<void(bool)> on_pause_;
 };
 
 }  // namespace pat::spike

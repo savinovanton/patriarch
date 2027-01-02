@@ -33,6 +33,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/map_labels.hpp
     include/pat/engine/menu_music.hpp
     include/pat/engine/math.hpp
+    include/pat/engine/image_file.hpp
     include/pat/engine/png_file.hpp
     include/pat/engine/renderer.hpp
     include/pat/engine/river_mesh.hpp
@@ -57,6 +58,7 @@ add_library(patriarch_engine STATIC
     label_layout.cpp
     map_labels.cpp
     menu_music.cpp
+    image_file.cpp
     png_file.cpp
     river_mesh.cpp
     river_vessels.cpp
