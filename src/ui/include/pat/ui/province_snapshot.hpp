@@ -22,7 +22,8 @@ struct ProvinceSnapshot {
     std::string owner_name;
     std::string owner_detail;
     FamilyId owner_character;  ///< Living dynasty head, or an invalid id for institutions and vacant houses.
-    bool owner_portrait = false;  ///< The existing concept portrait is a placeholder for a living head.
+    bool owner_portrait = false;      ///< Legacy fictional scene artwork for a living head.
+    std::string owner_portrait_file;  ///< Trusted art-relative filename for the real owner.
     bool manage_available = false;
     Explanation manage_explanation;
 };

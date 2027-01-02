@@ -63,7 +63,7 @@ struct ArmyCommander {
     std::string office;
     std::string eligibility;
     std::string initials;
-    std::string portrait;  ///< Optional trusted UI decorator, as on house selection.
+    std::string portrait;  ///< Optional trusted art-relative filename, as on house selection.
 };
 
 struct ArmyReport {
@@ -95,7 +95,10 @@ public:
     using ReportHandler = std::function<void(std::string report_id)>;
 
     [[nodiscard]] static core::Result<std::unique_ptr<ArmyWindow>>
-    create(engine::UiContext& ui, const std::filesystem::path& document, const loc::Localizer& loc);
+    create(engine::UiContext& ui,
+           const std::filesystem::path& document,
+           const loc::Localizer& loc,
+           const std::filesystem::path& art = "assets/ui/patriarch/art");
     ~ArmyWindow();
 
     void set_handlers(OrderHandler order, ReportHandler report);

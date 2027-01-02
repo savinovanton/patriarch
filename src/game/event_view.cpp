@@ -1,5 +1,6 @@
 #include "pat/game/event_view.hpp"
 
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/game/query.hpp"
 
@@ -109,7 +110,7 @@ std::optional<EventView> build_event_view(const loc::Localizer& loc,
     out.window.default_option = default_found ? default_position : first_available;
 
     ev::Vm vm;
-    const auto speaker = names.entity ? event_speaker(env, catalog, *def, instance, vm) : ev::Scope{};
+    const auto speaker = event_speaker(env, catalog, *def, instance, vm);
     const auto entity_args = event_text_args(*def, instance, names.entity, speaker);
     std::vector<Arg> args(names.text_args.begin(), names.text_args.end());
     args.insert(args.end(), entity_args.begin(), entity_args.end());
@@ -125,6 +126,13 @@ std::optional<EventView> build_event_view(const loc::Localizer& loc,
     view.text = optional_text(loc, def->desc_key, args);
     view.quote = optional_text(loc, def->quote_key, args);
     view.portrait = def->image;
+    const auto portrait_subject = speaker.empty() ? instance.scope : speaker;
+    if (portrait_subject.kind == ev::ScopeKind::Character) {
+        const auto file =
+            CharacterPortraitIndex(world, names.campaign).file(sim::CharacterId(portrait_subject.id));
+        if (!file.empty())
+            view.portrait = file;
+    }
     if (names.entity) {
         const auto who = speaker.empty() ? instance.scope : speaker;
         const auto entity = names.entity(who);

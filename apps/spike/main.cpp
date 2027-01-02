@@ -2225,6 +2225,7 @@ int main(int argc, char** argv) {
     };
     const auto economy_options = [&](const pat::sim::World& world) {
         pat::game::EconomyViewOptions options;
+        options.campaign = campaign_definition;
         options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
             if (succession)
                 return pat::game::succession_holding_name(ui_loc, province_id);
@@ -3318,7 +3319,8 @@ int main(int argc, char** argv) {
                  [&](bool paused) {
                      leave_campaign_sheet(paused ? CourtWindows::Exit::StayPaused : CourtWindows::Exit::RestoreSpeed);
                  },
-                 map.province_list.size(), map_to_world, focus_province});
+                 map.province_list.size(), map_to_world, focus_province,
+                 std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR).parent_path() / "art"});
             if (!army_result) {
                 PAT_LOG_ERROR("spike", "army: {}", army_result.error().message);
                 return 1;

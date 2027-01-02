@@ -39,7 +39,7 @@ core::Result<std::unique_ptr<ArmyWindows>> ArmyWindows::create(engine::UiContext
     if (!roster)
         return Result::err(roster.error());
     self->roster_ = std::move(roster).value();
-    auto orders = ui::ArmyWindow::create(ui, directory / "army_window.rml", strings);
+    auto orders = ui::ArmyWindow::create(ui, directory / "army_window.rml", strings, self->hooks_.art);
     if (!orders)
         return Result::err(orders.error());
     self->orders_ = std::move(orders).value();

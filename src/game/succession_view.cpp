@@ -1,6 +1,7 @@
 #include "pat/game/succession_view.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/menu_save.hpp"
 #include "pat/game/world_view.hpp"
@@ -29,6 +30,7 @@ ui::MenuNewGame succession_menu(const loc::Localizer& loc, const sim::World& wor
     ui::MenuNewGame menu;
     menu.scenario_only = true;
     menu.start_date = format_date(loc, world.today());
+    const CharacterPortraitIndex portraits(world);
     for (const auto& spec : content::kSuccessionHouses) {
         const auto house = spec.dynasty;
         const auto index = house.index();
@@ -44,7 +46,7 @@ ui::MenuNewGame succession_menu(const loc::Localizer& loc, const sim::World& wor
         row.head_age = age_in_years(world.characters().birth_date[head.index()], world.today());
         row.treasury = loc.format("ui.menu.load.unknown");
         row.prestige = std::to_string(world.dynasties().honor[index]);
-        row.portrait = "portrait_head_of_dynasty.jpg";
+        row.portrait = portraits.file(head);
         row.heir = loc.format("ui.alpha.menu.heir_unset");
         for (const auto id : world.living()) {
             if (world.characters().dynasty[id.index()] == house) {

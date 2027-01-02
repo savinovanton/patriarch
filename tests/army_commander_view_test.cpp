@@ -138,3 +138,13 @@ TEST_CASE("Commander card rejects unavailable and foreign units and missing comm
     REQUIRE(crown);
     CHECK_FALSE(pat::game::build_commander_view(s.context(), *crown));
 }
+
+TEST_CASE("Commander portrait uses the same identity artwork as the character card") {
+    Scene s;
+    s.world.set_character_portrait(s.commander, 1);
+    const auto view = pat::game::build_commander_view(s.context(), s.id);
+    REQUIRE(view);
+    const auto person = pat::game::character_snapshot(test::ui_localizer(), s.world, s.commander);
+    REQUIRE_FALSE(person.portrait_file.empty());
+    CHECK(view->portrait == person.portrait_file);
+}

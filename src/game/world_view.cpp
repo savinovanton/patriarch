@@ -3,6 +3,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/campaign_labels.hpp"
 #include "pat/game/character_education.hpp"
+#include "pat/game/character_portraits.hpp"
 #include "pat/game/crisis_throne.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/marriage_search.hpp"
@@ -653,16 +654,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     const auto born = t.birth_date[i];
     const auto age_on = s.archived ? t.death_date[i] : today;
     s.age = age_in_years(born, age_on);
-    if (world.dynasty_mode() && t.portrait[i] != 0) {
-        // The prototype pool has art for three roles. Keep the monogram when the age or sex has no match.
-        const auto stage = sim::life_stage(demography, s.age);
-        const bool male = t.sex[i] == sim::Sex::Male;
-        if (stage == sim::LifeStage::Prime) {
-            s.portrait = male ? ui::CharacterPortrait::YoungMan : ui::CharacterPortrait::YoungWoman;
-        } else if (male && (stage == sim::LifeStage::Mature || stage == sim::LifeStage::Elder)) {
-            s.portrait = ui::CharacterPortrait::OlderMan;
-        }
-    }
+    s.portrait_file = CharacterPortraitIndex(world, campaign, demography).file(character);
     if (live_dynasty || s.archived) {
         s.born_on = format_date(loc, born);
         const auto age_date_key = s.archived ? "ui.character.died" : "ui.character.age.as_of";

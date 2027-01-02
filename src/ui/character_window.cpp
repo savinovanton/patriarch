@@ -510,19 +510,23 @@ struct CharacterWindow::Impl {
         full_name = s.full_name();
         initials = monogram(s.given_name + " " + s.surname);
         house_letter = house_initial(s.surname);
-        switch (s.portrait) {
-            case CharacterPortrait::YoungMan:
-                portrait = "image(" + art + "/portrait_ivan_golitsyn.jpg cover)";
-                break;
-            case CharacterPortrait::YoungWoman:
-                portrait = "image(" + art + "/portrait_sofya_dolgorukova.jpg cover)";
-                break;
-            case CharacterPortrait::OlderMan:
-                portrait = "image(" + art + "/portrait_head_of_dynasty.jpg cover)";
-                break;
-            case CharacterPortrait::Monogram:
-                portrait.clear();
-                break;
+        if (!s.portrait_file.empty()) {
+            portrait = "image(" + art + "/" + s.portrait_file + " cover)";
+        } else {
+            switch (s.portrait) {
+                case CharacterPortrait::YoungMan:
+                    portrait = "image(" + art + "/portrait_ivan_golitsyn.jpg cover)";
+                    break;
+                case CharacterPortrait::YoungWoman:
+                    portrait = "image(" + art + "/portrait_sofya_dolgorukova.jpg cover)";
+                    break;
+                case CharacterPortrait::OlderMan:
+                    portrait = "image(" + art + "/portrait_head_of_dynasty.jpg cover)";
+                    break;
+                case CharacterPortrait::Monogram:
+                    portrait.clear();
+                    break;
+            }
         }
 
         t.eyebrow = text(s.archived ? "ui.character.memorial"

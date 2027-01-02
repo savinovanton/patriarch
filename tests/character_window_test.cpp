@@ -795,6 +795,11 @@ TEST_CASE("CharacterWindow: portraits and monograms share one frame without a st
         CHECK(f.has("portrait-art"));
         CHECK_FALSE(f.has("portrait-initials"));
     }
+    s.portrait_file = "portraits/f_child_0.jpg";
+    f.show(s, "overview");
+    CHECK(f.has("portrait-art"));
+    CHECK_FALSE(f.has("portrait-initials"));
+    s.portrait_file.clear();
     s.portrait = pat::ui::CharacterPortrait::Monogram;
     f.show(s, "overview");
     CHECK_FALSE(f.has("portrait-art"));
