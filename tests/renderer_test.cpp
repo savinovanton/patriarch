@@ -860,8 +860,15 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
     desc.roads = std::span(&road, 1);
     auto routed = fx.renderer->create_map_view(fx.map, desc);
     REQUIRE(routed.has_value());
+    auto trail = road;
+    trail.connection.kind = pat::mapdata::RoadKind::Trail;
+    auto trail_desc = desc;
+    trail_desc.roads = std::span(&trail, 1);
+    auto footpath = fx.renderer->create_map_view(fx.map, trail_desc);
+    REQUIRE(footpath.has_value());
     plain.value()->set_mode(pat::engine::MapMode::Terrain);
     routed.value()->set_mode(pat::engine::MapMode::Terrain);
+    footpath.value()->set_mode(pat::engine::MapMode::Terrain);
     CHECK(pat::engine::MapStyle{}.roads == 0.0f);
     CHECK(pat::engine::winter_style_1703().roads == 1.0f);
     const auto render = [&](pat::engine::IMapView& view, float winter, float autumn, float strength) {
@@ -883,6 +890,9 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
     CHECK(differing_pixels(summer, render(*routed.value(), 0, 0, 1)) == 0);
     const auto near_difference = total_difference(bare, summer);
     CHECK(near_difference > 0);
+    const auto near_path = total_difference(bare, render(*footpath.value(), 0, 0, 1));
+    CHECK(near_path > 0);
+    CHECK(near_path < near_difference);
     CHECK(total_difference(bare, render(*routed.value(), 0, 0, 0.5f)) < near_difference);
     std::vector<std::uint64_t> seasons;
     for (const auto& look : std::array<std::array<float, 2>, 4>{{{1, 0}, {0.4f, 0}, {0, 0}, {0, 1}}}) {
@@ -894,6 +904,11 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
     CHECK(seasons[0] != seasons[1]);
     CHECK(seasons[1] != seasons[2]);
     CHECK(seasons[2] != seasons[3]);
+    // At county scale the highway remains readable, but the path no longer draws a hairline.
+    fx.camera.set_distance(325.0f);
+    const auto counties = render(*plain.value(), 0, 0, 0);
+    CHECK(total_difference(counties, render(*routed.value(), 0, 0, 1)) > 0);
+    CHECK(total_difference(counties, render(*footpath.value(), 0, 0, 1)) == 0);
     fx.camera.set_distance(500.0f);
     CHECK(total_difference(render(*plain.value(), 0, 0, 0), render(*routed.value(), 0, 0, 1)) <
           near_difference);

@@ -1196,19 +1196,29 @@ float4 ps_river(RiverOut input) : SV_Target {
     return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
 }
 
-// Derived land routes (E36-T03): the checked pixel chain is never smoothed across water.
+// Derived routes keep their checked cells, fixed junctions and shallow crossings (E36-T03).
 // Share the ribbon projection/terrain lift with rivers; only the narrow earth material differs.
 RiverOut vs_road(RiverIn v) {
     return vs_river(v);
 }
 
+// Use physical width for coverage even if the vertex path had to pad a ribbon out to
+// a screen pixel. Footpaths dissolve before the coach roads, with no discrete LOD switch.
+float road_half_width(RiverOut input) {
+    return input.strip.z * lerp(0.64, 0.84, saturate(input.flow.y));
+}
+
 float road_ribbon_alpha(RiverOut input, float strength) {
     const float px = input.strip.w;
-    const float drawn = input.strip.y;
-    const float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
-                        saturate(input.strip.z / drawn) * strength;
-    // Pixel scale includes distance/perspective; Low's detail_range makes trails disappear earlier.
-    return alpha * smoothstep(0.18, 0.95, px * road_info.y);
+    const float tract = saturate(input.flow.y);
+    const float half_width = road_half_width(input);
+    const float footprint = max(half_width, 0.5 / px);
+    const float coverage = saturate((footprint - abs(input.strip.x)) * px + 0.5) * (half_width / footprint);
+    const float scale = px * road_info.y;
+    const float visibility = smoothstep(lerp(1.55, 0.70, tract), lerp(4.60, 3.40, tract), scale);
+    const float strength_near = lerp(0.60, 0.81, tract);
+    const float strength_far = lerp(0.27, 0.44, tract);
+    return coverage * strength * visibility * lerp(strength_far, strength_near, smoothstep(3.0, 9.0, scale));
 }
 
 bool road_is_land(float2 xy) {
@@ -1227,30 +1237,27 @@ float4 finish_road(float3 color, RiverOut input, float alpha) {
 
 float4 ps_road(RiverOut input) : SV_Target {
     const float px = input.strip.w;
-    const float across = input.strip.x / input.strip.y;
+    const float tract = saturate(input.flow.y);
+    const float across = input.strip.x / max(0.5 / px, road_half_width(input));
     const float4 grit = ground_material.Sample(detail_wrap, input.ground.xy / 5.3);
-    const float wear = smoothstep(1.8, 6.0, px * input.strip.y);
-    const float verge = smoothstep(0.55, 1.0, abs(across) + (grit.b - 0.5) * 0.52 + (grit.a - 0.5) * 0.26);
-    const float alpha = road_ribbon_alpha(input, road_info.x) * (1.0 - wear * verge);
-    if (!road_is_land(input.ground.xy)) {
-        discard;
-    }
-    if (alpha <= 0.002) {
+    const float resolved = smoothstep(1.1, 3.8, px * input.strip.z);
+    const float verge = smoothstep(0.42, 1.0, abs(across) + (grit.b - 0.5) * 0.42 + (grit.a - 0.5) * 0.24);
+    const float alpha = road_ribbon_alpha(input, road_info.x) * (1.0 - resolved * verge);
+    if (alpha <= 0.002 || !road_is_land(input.ground.xy)) {
         discard;
     }
     const float winter = saturate(style_info.x);
     const float autumn = saturate(season_info.x);
     const float thaw = 4.0 * winter * (1.0 - winter) * (1.0 - autumn);
-    const float near = smoothstep(1.0, 4.0, px);
-    const float rough = value_noise(float2(input.flow.x * 0.7, across * 4.0));
-    // Two compressed wheel tracks; verge and centre retain snow/grass, never asphalt.
-    const float rut = road_rut(across);
-    float3 earth = lerp(float3(0.39, 0.30, 0.18), float3(0.26, 0.20, 0.13), autumn);
-    earth = lerp(earth, float3(0.20, 0.17, 0.12), thaw);
-    const float3 snow = lerp(float3(0.65, 0.65, 0.61), float3(0.40, 0.42, 0.41), rut * near);
+    // One foot-worn strip or two wheel tracks. Only resolve the marks when the
+    // carriageway spans several pixels, with all wear anchored to the terrain.
+    const float rut = lerp(1.0 - smoothstep(0.0, 0.70, abs(across)), road_rut(across), tract) * resolved;
+    float3 earth = lerp(float3(0.36, 0.318, 0.235), float3(0.275, 0.23, 0.167), autumn);
+    earth = lerp(earth, float3(0.205, 0.187, 0.145), thaw);
+    const float3 snow = lerp(float3(0.63, 0.64, 0.61), float3(0.42, 0.44, 0.43), rut);
     float3 color = lerp(earth, snow, smoothstep(0.55, 1.0, winter));
-    color *= 1.0 + (rough - 0.5) * 0.12 * near - rut * near * 0.12 * (1.0 - winter);
-    color *= 1.0 + wear * ((grit.b - 0.5) * 0.78 + (grit.a - 0.5) * (1.0 - rut) * 0.52 + 0.08);
+    color *= 1.0 - rut * 0.14 * (1.0 - winter);
+    color *= 1.0 + resolved * ((grit.b - 0.5) * 0.64 + (grit.a - 0.5) * (1.0 - rut) * 0.44);
     return finish_road(color, input, alpha);
 }
 
@@ -1260,7 +1267,7 @@ float4 ps_road_crossing(RiverOut input) : SV_Target {
     const float bank_distance = min(input.flow.x, 1.0 - input.flow.x);
     const float ford = 0.85 * smoothstep(0.19, 0.37, bank_distance);
     const float detail = smoothstep(1.0, 4.0, input.strip.w);
-    const float rut = road_rut(input.strip.x / input.strip.y);
+    const float rut = road_rut(input.strip.x / max(0.5 / input.strip.w, road_half_width(input)));
     // The short summer mark denotes the shallows; in winter the worn ruts reach both banks.
     const float tracks = smoothstep(0.0, 0.17, bank_distance) * lerp(0.72, 0.24 + 0.76 * rut, detail);
     const float alpha = road_ribbon_alpha(input, road_info.x * road_info.z) * water_info.y *
@@ -1268,7 +1275,7 @@ float4 ps_road_crossing(RiverOut input) : SV_Target {
     if (alpha <= 0.002 || !road_is_land(input.ground.xy)) {
         discard;
     }
-    const float3 color = lerp(float3(0.48, 0.40, 0.28), float3(0.33, 0.38, 0.42), winter);
+    const float3 color = lerp(float3(0.39, 0.35, 0.275), float3(0.38, 0.42, 0.44), winter);
     return finish_road(color, input, alpha);
 }
 

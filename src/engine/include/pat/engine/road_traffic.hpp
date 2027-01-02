@@ -18,7 +18,7 @@ inline constexpr std::size_t kMaxRoadTrafficInstances = 1024;
 struct RoadTrafficPoint {
     float x;
     float y;
-    float along;  ///< Distance along the checked road, in texels.
+    float along;  ///< Distance along the shared road-ribbon centreline, in texels.
     float reserved = 0.0f;
     [[nodiscard]] bool operator==(const RoadTrafficPoint&) const = default;
 };

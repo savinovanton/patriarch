@@ -50,8 +50,9 @@ inline constexpr float kRiverMaxSegment = 2.0f;
 
 [[nodiscard]] RiverMesh build_river_mesh(std::span<const mapdata::River> rivers);
 
-/// Land ribbons using the same GPU layout as rivers. No smoothing or simplification may shortcut
-/// the terrain checked by the router; kind controls width, seed carries 0 (trail) or 1 (tract).
+/// Land ribbons using the same display centreline as road traffic. Corner fillets stay inside
+/// checked pixels; settlements, junctions and fords stay fixed. Width and seed retain their classes:
+/// seed 0 is trail, seed 1 is tract.
 [[nodiscard]] RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads);
 
 /// One strip per consecutive run of annotated ford points, extended to the nearest bank on each
