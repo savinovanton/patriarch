@@ -143,6 +143,23 @@ struct Formatter {
     }
 
     std::string enumeration(std::string_view group, std::string_view value) const {
+        std::string_view religion_prefix;
+        if (group == "faith")
+            religion_prefix = "rel.faith.";
+        else if (group == "stance" && (value == "support" || value == "schism"))
+            religion_prefix = "rel.stance.";
+        else if (group == "form")
+            religion_prefix = "rel.head.";
+        else if (group == "level" && (value == "tolerance" || value == "normal" || value == "persecution"))
+            religion_prefix = "rel.policy.";
+        else if (group == "field" &&
+                 (value == "authority" || value == "unity" || value == "dependence" || value == "veto_heat"))
+            religion_prefix = "tooltip.event.religion.field.";
+        if (!religion_prefix.empty()) {
+            const std::string key = std::string(religion_prefix) + std::string(value);
+            if (loc.resolves(key))
+                return loc.format(key);
+        }
         if (group == "goal" || group == "archetype") {
             const auto label = [&]<typename Keys, typename Name>(const Keys& keys, Name name) {
                 const auto found = std::find(keys.begin(), keys.end(), value);

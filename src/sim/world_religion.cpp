@@ -297,9 +297,13 @@ religion::ProvinceFaithRow World::province_faith(ProvinceId province) const {
 }
 
 const char* World::religion_log_problem(const religion::LogEntry& row) const {
-    if (!is_sane_date(row.date) || row.date > today() || !detail::enum_in(row.kind, 1, 12))
+    if (!is_sane_date(row.date) || row.date > today() || !detail::enum_in(row.kind, 1, 13))
         return "REL: invalid log date or kind";
     switch (row.kind) {
+        case religion::LogKind::AiStance:
+            if (row.a < 21701 || row.a > 21705)
+                return "REL: invalid AI stance term";
+            [[fallthrough]];
         case religion::LogKind::StanceStarted:
         case religion::LogKind::StanceCancelled:
         case religion::LogKind::StanceApplied:

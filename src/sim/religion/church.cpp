@@ -174,16 +174,31 @@ ChurchMonthlyPlan plan_church_monthly(const ChurchState& church,
     };
 }
 
+std::uint16_t persecuted_share_pm(const ProvinceFaithRow& row,
+                                  const std::array<std::uint8_t, kMaxFaiths + 1>& status) {
+    std::uint16_t share = 0;
+    for (std::size_t slot = 0; slot < row.faith.size(); ++slot) {
+        const auto faith = row.faith[slot];
+        if (faith != kEmptyFaith && faith < status.size() &&
+            status[faith] == static_cast<std::uint8_t>(FaithStatus::Persecuted))
+            share += row.share_pm[slot];
+    }
+    return share;
+}
+
 std::uint16_t persecuted_share_pm(const World& world, const ReligionRules& rules) {
     if (!world.religion_enabled())
         return 0;
 
-    std::array<bool, kMaxFaiths + 1> persecuted{};
+    std::array<std::uint8_t, kMaxFaiths + 1> status{};
     for (const auto& faith : rules.faiths)
-        persecuted[faith.id] = faith.status == FaithStatus::Persecuted;
+        status[faith.id] = static_cast<std::uint8_t>(faith.status);
 
     const auto& religion = world.religion();
-    const auto default_share = persecuted[religion.meta.default_faith] ? economy::kPermilleOne : 0;
+    const auto default_share =
+        status[religion.meta.default_faith] == static_cast<std::uint8_t>(FaithStatus::Persecuted)
+            ? economy::kPermilleOne
+            : 0;
     const bool population_weighted = world.economy_present();
     auto row = religion.provinces.begin();
     std::uint64_t total = 0;
@@ -193,11 +208,7 @@ std::uint16_t persecuted_share_pm(const World& world, const ReligionRules& rules
         const auto weight = population_weighted ? world.population_persons(province) : 1;
         auto share = default_share;
         if (row != religion.provinces.end() && row->province == province) {
-            share = 0;
-            for (std::size_t slot = 0; slot < row->faith.size(); ++slot) {
-                if (row->faith[slot] != kEmptyFaith && persecuted[row->faith[slot]])
-                    share += row->share_pm[slot];
-            }
+            share = persecuted_share_pm(*row, status);
             ++row;
         }
         total += weight;

@@ -253,7 +253,8 @@ struct AdvanceChurchHead {
 struct AdjustChurchState {
     static constexpr std::uint8_t kMonthly = 1;
     static constexpr std::uint8_t kDelta = 2;
-    static constexpr std::uint8_t kAuthority = 1, kUnity = 2, kDependence = 3, kVetoHeat = 4;
+    static constexpr std::uint8_t kAuthority = 1, kUnity = 2, kDependence = 3, kVetoHeat = 4,
+                                  kCouncilSupport = 5;
     std::uint8_t kind = kMonthly;
     std::int32_t authority_x100 = 0, unity_x100 = 0, dependence_x100 = 0;
     std::uint8_t agenda = 0;

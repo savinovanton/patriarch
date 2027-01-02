@@ -334,6 +334,7 @@ TEST_CASE("trigger catalog: every entry has Russian tooltip templates with the r
                              "loc/ru/events/tooltip_character.pd",
                              "loc/ru/events/tooltip_realm.pd",
                              "loc/ru/events/tooltip_crisis.pd",
+                             "loc/ru/events/tooltip_religion.pd",
                              "loc/ru/events/tooltip_ai.pd"}) {
         source.add(file, pat::court_fixture::shipped_text(file));
     }

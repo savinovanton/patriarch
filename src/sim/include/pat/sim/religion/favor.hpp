@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace pat::sim::religion {
 
@@ -30,6 +31,6 @@ inline constexpr std::uint16_t kBlessing = 21600;
 donation_favor_cost(const World& world, const cmd::DonateToChurch& command, const CommandContent& content);
 
 /// Runs one daily slice of the monthly favour drift.
-void tick_favor(World& world, const ReligionRules& rules);
+void tick_favor(World& world, const ReligionRules& rules, std::vector<LogEntry>* events = nullptr);
 
 }  // namespace pat::sim::religion

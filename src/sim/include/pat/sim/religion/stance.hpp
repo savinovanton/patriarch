@@ -10,6 +10,9 @@ struct TickContext;
 
 namespace religion {
 
+/// The two M1 transitions and scripted stance changes share one target-faith mapping.
+[[nodiscard]] const StanceCost* stance_cost(const ReligionRules& rules, FaithStance target);
+
 /// Terms 21801–21804 are hundredths of points. Term 21805 labels the projected cooldown date
 /// returned through cooldown_until and contributes zero points.
 [[nodiscard]] economy::Breakdown faith_stance_preview(const World& world,

@@ -24,6 +24,7 @@ struct CommandContent;
 namespace cmd {
 struct SetEducation;
 struct SetHeir;
+struct DonateToChurch;
 }  // namespace cmd
 }  // namespace pat::sim
 namespace pat::sim::cmd {
@@ -37,6 +38,8 @@ struct GoalFacts;
 struct PoliticalChoice;
 struct EstateChoice;
 struct ArmyChoice;
+struct FaithChoice;
+struct FaithPosition;
 
 struct MatchProspect {
     CharacterId partner;
@@ -229,6 +232,10 @@ public:
     void political_opportunities(GoalFacts& facts) const;
     [[nodiscard]] std::uint64_t political_work(GoalKind goal) const;
     [[nodiscard]] std::vector<PoliticalChoice> political_actions(GoalKind goal) const;
+    [[nodiscard]] std::optional<FaithPosition> faith_stance(std::int32_t faith_bias_pm = 1000) const;
+    [[nodiscard]] std::optional<cmd::DonateToChurch> faith_council_donation() const;
+    [[nodiscard]] std::vector<FaithChoice> faith_choices(std::array<LogEntry, 2>* notes = nullptr) const;
+    [[nodiscard]] std::uint64_t faith_work() const;
     [[nodiscard]] std::vector<crisis::Claim> claims() const;
     [[nodiscard]] std::vector<crisis::ClaimSupport> claim_support() const;
     [[nodiscard]] std::vector<diplomacy::TreatyRow> treaties() const;

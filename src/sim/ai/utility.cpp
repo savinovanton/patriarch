@@ -107,9 +107,10 @@ Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept
                     : f.service ? r.favor_service
                                 : 0};
         case GoalKind::ProtectSelf:
-            return {scaled(static_cast<std::int64_t>(r.suspicion_mult) * f.suspicion_x100 / 100 +
-                           static_cast<std::int64_t>(r.disgraced_need) * f.disgraced +
-                           r.denounced_need * f.denounced),
+            return {std::max(f.faith_protection_need,
+                             scaled(static_cast<std::int64_t>(r.suspicion_mult) * f.suspicion_x100 / 100 +
+                                    static_cast<std::int64_t>(r.disgraced_need) * f.disgraced +
+                                    r.denounced_need * f.denounced)),
                     (f.protection || f.gift || f.service) ? r.protection_available : r.protection_fallback};
         case GoalKind::PreparePlot: {
             const auto base = f.stance == crisis::Stance::Plotter       ? r.plotter_need

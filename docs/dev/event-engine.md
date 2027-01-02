@@ -602,12 +602,12 @@ struct VmHost {
 | 147 | `on_ai_tier_changed` | `dynasty` | — | `tier + 256·old` | журнал: `SetAgentTier` | E17-T16 | да |
 | 148 | `on_ai_archetype_changed` | `dynasty` | `head → character` | `new + 256·old` (`Archetype`) | журнал: `ConfigureAgent{archetype}` | E17-T16 | да |
 | 149 | — | зарезервировано | | | | E17 | резерв (M2: `on_ai_commitment_broken`) |
-| 150 | `on_faith_changed` | `dynasty` | `head → character` | `new + 256·old` (`FaithStance`) | журнал религии: `StanceApplied` | E31-T13 | после T13 |
-| 151 | `on_faith_share_threshold` | `province` | `owner → dynasty` | вера + 256·полоса (0 малая, 1 меньшинство, 2 господство) | журнал религии: `ShareBand` | E31-T13 | после T13 |
-| 152 | `on_church_state_changed` | `realm` | — | вид (1 политика, 2 форма главы, 3 полоса показателя) + 256·новое | журнал религии: `PolicyChanged`/`HeadChanged`/`Metric` | E31-T13 | после T13 |
-| 153 | `on_church_favor_threshold` | `dynasty` | — | +1 выше 70 / −1 ниже 30 | журнал религии: `FavorBand` | E31-T13 | после T13 |
-| 154 | `on_church_agenda_changed` | `realm` | — | `new + 256·old` | журнал религии: `AgendaChanged` | E31-T13 | после T13 |
-| 155 | `on_church_council` | `realm` | — | стадия + 16·форма + 256·исход | журнал религии: `CouncilConvened`/`CouncilResolved` ([religion-model.md](religion-model.md) §6, §16.1) | E31-T13 | после T13 |
+| 150 | `on_faith_changed` | `dynasty` | `head → character` | `new + 256·old` (`FaithStance`) | применение позиции: `StanceApplied` | E31-T13 | живое |
+| 151 | `on_faith_share_threshold` | `province` | `owner → dynasty` | вера + 256·полоса (0 малая, 1 меньшинство, 2 господство) | смена полосы доли: `ShareBand` | E31-T13 | живое |
+| 152 | `on_church_state_changed` | `realm` | — | вид (1 политика, 2 форма главы, 3 полоса показателя) + 256·новое | политика, форма главы или полоса показателя: `PolicyChanged`/`HeadChanged`/ `Metric` | E31-T13 | живое |
+| 153 | `on_church_favor_threshold` | `dynasty` | — | +1 выше 70 / −1 ниже 30 | вход в крайнюю полосу: `FavorBand` | E31-T13 | живое |
+| 154 | `on_church_agenda_changed` | `realm` | — | `new + 256·old` | смена повестки: `AgendaChanged` | E31-T13 | живое |
+| 155 | `on_church_council` | `realm` | — | стадия + 16·форма + 256·исход | созыв или решение: `CouncilConvened`/`CouncilResolved` | E31-T13 | живое |
 | 160 | `on_goal_resolved` | `d → dynasty` (игрок) | — | `slot + 2·state + 16·goal` | принятый `ResolveGoal` с `Done` или `Failed` | E30-T11 | **живое** |
 | 161 | `on_goal_changed` | `d → dynasty` (игрок) | — | `slot + 16·goal` | принятый `SetGoal` или `ChangeGoal` | E30-T11 | **живое** |
 | 162 | `on_game_end` | `realm` | — | `status + 16·reason` | принятый `EndGame` | E30-T11 | **живое** |

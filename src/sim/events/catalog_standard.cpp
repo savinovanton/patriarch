@@ -9,6 +9,8 @@
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 #include "pat/sim/events/realm_triggers.hpp"
+#include "pat/sim/events/religion_effects.hpp"
+#include "pat/sim/events/religion_triggers.hpp"
 #include "pat/sim/events/state_effects.hpp"
 
 // The one place that lists the registration functions of the catalog blocks; E11-T08 .. T11 add their
@@ -29,6 +31,8 @@ Catalog Catalog::standard() {
     register_crisis_entries(c);
     register_army_triggers(c);
     register_army_effects(c);
+    register_religion_triggers(c);
+    register_religion_effects(c);
     register_ai_entries(c);
     add_effect(c,
                kEffRecordKeyDecision,

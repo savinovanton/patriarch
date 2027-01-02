@@ -14,14 +14,19 @@ set(sim_sources
     ai/estate_policy.cpp
     ai/political_view.cpp
     ai/family_view.cpp
+    ai/faith_view.cpp
     ai/planners/army.cpp
     ai/planners/court.cpp
     ai/planners/economy.cpp
     ai/planners/political.cpp
     ai/planners/dynasty.cpp
+    ai/planners/faith.cpp
+    include/pat/sim/ai/faith_view.hpp
+    include/pat/sim/ai/faith_planner.hpp
     ai/utility.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
+    include/pat/sim/ai/goal_affinity.hpp
     include/pat/sim/ai/text.hpp
     ai/text.cpp
     include/pat/sim/army/text.hpp
@@ -106,8 +111,10 @@ set(sim_sources
     include/pat/sim/diplomacy/text.hpp
     include/pat/sim/diplomacy/tables.hpp
     include/pat/sim/diplomacy/opinion.hpp
+    include/pat/sim/diplomacy/acceptance.hpp
     include/pat/sim/diplomacy/relations.hpp
     diplomacy/opinion.cpp
+    diplomacy/acceptance.cpp
     diplomacy/relations.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
@@ -125,6 +132,8 @@ set(sim_sources
     religion/favor.cpp
     include/pat/sim/religion/stance.hpp
     religion/stance.cpp
+    include/pat/sim/religion/ai_stance.hpp
+    religion/ai_stance.cpp
     religion/commands.cpp
     religion/economy.cpp
     religion/systems.cpp
@@ -276,6 +285,8 @@ set(sim_sources
     events/army_effects.cpp
     events/army_front_effects.cpp
     events/army_triggers.cpp
+    events/religion_effects.cpp
+    events/religion_triggers.cpp
     events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
@@ -419,6 +430,8 @@ add_library(patriarch_sim_model STATIC
     events/catalog_ai.cpp
     events/catalog_army_effects.cpp
     events/catalog_army_triggers.cpp
+    events/catalog_religion_effects.cpp
+    events/catalog_religion_triggers.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
     events/catalog_crisis.cpp
@@ -443,6 +456,8 @@ add_library(patriarch_sim_model STATIC
     religion/faith_policy.cpp
     religion/rules.cpp
     religion/shares.cpp
+    religion/event_changes.cpp
+    religion/event_changes.hpp
     roster_commands.cpp
     succession.cpp
     succession_commands.cpp

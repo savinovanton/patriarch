@@ -14,6 +14,7 @@
 #include "pat/sim/health.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/relations_rules.hpp"
+#include "pat/sim/religion/commands.hpp"
 #include "pat/sim/succession_regency.hpp"
 #include "pat/sim/world.hpp"
 
@@ -21,6 +22,8 @@
 #include <limits>
 #include <numeric>
 #include <variant>
+
+#include "../religion/event_changes.hpp"
 
 namespace pat::sim::events {
 
@@ -233,7 +236,8 @@ void Dispatcher::run(World& world,
                      std::span<const SiegeEndChange> siege_ends,
                      std::span<const RebelEndChange> rebel_ends,
                      std::span<const FrontStateChange> front_state_changes,
-                     std::span<const ArmyChange> army_changes) {
+                     std::span<const ArmyChange> army_changes,
+                     std::span<const religion::LogEntry> religion_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -249,7 +253,8 @@ void Dispatcher::run(World& world,
                         siege_ends,
                         rebel_ends,
                         front_state_changes,
-                        army_changes);
+                        army_changes,
+                        religion_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -338,6 +343,76 @@ void add_battle(std::vector<Occurrence>& out, const World& world, const army::Ba
     }
 }
 
+void add_religion(std::vector<Occurrence>& out,
+                  const World& world,
+                  const religion::ReligionRules& rules,
+                  const religion::LogEntry& row) {
+    if (row.date != world.today())
+        return;
+    using Kind = religion::LogKind;
+    switch (row.kind) {
+        case Kind::StanceApplied: {
+            const DynastyId house(row.subject);
+            if (!world.exists(house) || row.a == row.b)
+                return;
+            const auto head = world.dynasties().head[house.index()];
+            add_occurrence(out,
+                           action::kFaithChanged,
+                           row.a + 256 * row.b,
+                           {dynasty_scope(house)},
+                           {world.is_alive(head) ? character_scope(head) : Scope{}});
+            break;
+        }
+        case Kind::ShareBand: {
+            const ProvinceId province(row.subject);
+            if (!world.exists(province) || row.a == row.b)
+                return;
+            const auto owner = world.provinces().owner[province.index()];
+            add_occurrence(
+                out, action::kFaithShareThreshold, row.a, {province_scope(province)}, {dynasty_scope(owner)});
+            break;
+        }
+        case Kind::PolicyChanged:
+        case Kind::HeadChanged:
+            if (row.a != row.b)
+                add_occurrence(out,
+                               action::kChurchStateChanged,
+                               (row.kind == Kind::PolicyChanged ? 1 : 2) + 256 * row.a,
+                               {kRealm});
+            break;
+        case Kind::Metric: {
+            const auto band = religion::metric_band(row.a, rules);
+            if (band != religion::metric_band(row.b, rules))
+                add_occurrence(out, action::kChurchStateChanged, 3 + 256 * band, {kRealm});
+            break;
+        }
+        case Kind::FavorBand: {
+            const DynastyId house(row.subject);
+            const auto band = religion::metric_band(row.a, rules);
+            if (world.exists(house) && band != religion::kMiddleBand &&
+                band != religion::metric_band(row.b, rules))
+                add_occurrence(
+                    out, action::kChurchFavorThreshold, band - religion::kMiddleBand, {dynasty_scope(house)});
+            break;
+        }
+        case Kind::AgendaChanged:
+            if (row.a != row.b)
+                add_occurrence(out, action::kChurchAgendaChanged, row.a + 256 * row.b, {kRealm});
+            break;
+        case Kind::CouncilConvened:
+            add_occurrence(out, action::kChurchCouncil, 1 + 16 * row.a, {kRealm});
+            break;
+        case Kind::CouncilResolved:
+            add_occurrence(out, action::kChurchCouncil, 16 * row.b + 256 * row.a, {kRealm});
+            break;
+        case Kind::StanceStarted:
+        case Kind::StanceCancelled:
+        case Kind::Donation:
+        case Kind::AiStance:
+            break;
+    }
+}
+
 }  // namespace
 
 void Dispatcher::collect_occurrences(World& world,
@@ -352,7 +427,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const SiegeEndChange> siege_ends,
                                      std::span<const RebelEndChange> rebel_ends,
                                      std::span<const FrontStateChange> front_state_changes,
-                                     std::span<const ArmyChange> army_changes) {
+                                     std::span<const ArmyChange> army_changes,
+                                     std::span<const religion::LogEntry> religion_changes) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -894,6 +970,15 @@ void Dispatcher::collect_occurrences(World& world,
 
     prev_emperor_ = realm.emperor;
     prev_crisis_phase_ = realm.phase;
+
+    // The tick stream preserves accepted commands first, followed by direct drift in slot order.
+    // Never replay the saved ring: restoration must not deliver old signals again.
+    if (world.religion_enabled() && !religion_changes.empty()) {
+        const CommandContent content{.religion = config_.religion.get()};
+        const auto& rules = religion::rules_for(content);
+        for (const auto& change : religion_changes)
+            add_religion(occurrences_, world, rules, change);
+    }
 
     // 2. the incident log of the economy, from the cursor.
     const economy::IncidentLog& incidents = world.economy().incidents;

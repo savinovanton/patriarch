@@ -59,6 +59,7 @@
 #include <optional>
 
 #include "army/rebel_changes.hpp"
+#include "religion/event_changes.hpp"
 
 namespace pat::sim {
 
@@ -1415,14 +1416,34 @@ struct Applier {
         else
             crisis::apply_realm_command(world, c);
     }
-    void operator()(const cmd::SetFaithStance& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::DonateToChurch& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::AdjustChurchFavor& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::ApplyFaithStance& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::AdjustFaithShare& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
-    void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
+    template <class T>
+    void apply_religious_order(const T& c) const {
+        if (!command_changes) {
+            religion::apply_command(world, c, content);
+            return;
+        }
+        const auto cursor = world.religion().meta.log_seq;
+        bool track_metrics = std::same_as<T, cmd::AdvanceChurchHead>;
+        // Individual Delta orders already emit their own Metric entries.
+        if constexpr (std::same_as<T, cmd::AdjustChurchState>)
+            track_metrics = c.kind == cmd::AdjustChurchState::kMonthly;
+        const auto previous =
+            track_metrics ? religion::church_metrics(world.religion().church) : religion::ChurchMetrics{};
+        religion::apply_command(world, c, content);
+        auto& changes = command_changes->religion_changes;
+        if (cursor != world.religion().meta.log_seq)
+            religion::append_event_rows(changes, world, cursor);
+        if (track_metrics)
+            religion::append_metric_events(changes, world, previous, religion::rules_for(content));
+    }
+    void operator()(const cmd::SetFaithStance& c) const { apply_religious_order(c); }
+    void operator()(const cmd::DonateToChurch& c) const { apply_religious_order(c); }
+    void operator()(const cmd::AdjustChurchFavor& c) const { apply_religious_order(c); }
+    void operator()(const cmd::ApplyFaithStance& c) const { apply_religious_order(c); }
+    void operator()(const cmd::AdjustFaithShare& c) const { apply_religious_order(c); }
+    void operator()(const cmd::SetChurchPolicy& c) const { apply_religious_order(c); }
+    void operator()(const cmd::AdjustChurchState& c) const { apply_religious_order(c); }
+    void operator()(const cmd::AdvanceChurchHead& c) const { apply_religious_order(c); }
     void operator()(const cmd::AdjustSuspicion& c) const {
         const auto step = crisis::suspicion_after(world, c.dynasty, c.delta_x100, content.crisis->balance);
         PAT_VERIFY(world.set_crisis_suspicion(step.row));
@@ -2695,6 +2716,15 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (source == CommandSource::External &&
+        (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
+         std::holds_alternative<cmd::ApplyFaithStance>(command.payload) ||
+         std::holds_alternative<cmd::AdjustChurchFavor>(command.payload) ||
+         std::holds_alternative<cmd::SetChurchPolicy>(command.payload) ||
+         std::holds_alternative<cmd::AdjustChurchState>(command.payload) ||
+         std::holds_alternative<cmd::AdjustFaithShare>(command.payload))) {
+        return religion::deny(religion::Denial::InternalOnly, Rejection::NotAuthorized);
+    }
     const auto* recall = std::get_if<cmd::RecallFromFront>(&command.payload);
     if (((std::holds_alternative<cmd::SetFrontState>(command.payload) ||
           (recall && recall->reason == cmd::FrontRecall::Peace) ||
@@ -2957,13 +2987,6 @@ ApplyStats process_batch(World& world,
                     return reject(Rejection::NotAuthorized, "only the goals system can resolve a goal");
                 if (std::holds_alternative<cmd::RecordKeyDecision>(command.payload))
                     return reject(Rejection::NotAuthorized, "decision receipts are internal only");
-                if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
-                    std::holds_alternative<cmd::ApplyFaithStance>(command.payload) ||
-                    std::holds_alternative<cmd::AdjustChurchFavor>(command.payload) ||
-                    std::holds_alternative<cmd::SetChurchPolicy>(command.payload) ||
-                    std::holds_alternative<cmd::AdjustChurchState>(command.payload) ||
-                    std::holds_alternative<cmd::AdjustFaithShare>(command.payload))
-                    return religion::deny(religion::Denial::InternalOnly, Rejection::NotAuthorized);
                 if (internal_step) {
                     return reject(Rejection::NotAuthorized, "succession step is internal only");
                 }

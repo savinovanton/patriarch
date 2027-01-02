@@ -306,20 +306,28 @@ TEST_CASE("religion localization: authorial texts avoid the 16+ review and forbi
     stems.insert(stems.end(), review.begin(), review.end());
     CHECK(std::ranges::find(stems, std::string("раскольни")) != stems.end());
 
-    const auto texts = data::parse_pd(shipped_text("loc/ru/religion.pd"));
-    REQUIRE(texts.ok());
-    std::size_t checked = 0;
-    for (const auto& entry : texts.file.entries) {
-        if (!entry.key.starts_with("rel.") && !entry.key.starts_with("ui.rel."))
-            continue;
-        ++checked;
-        const auto folded = fold_case(entry.value.text);
-        for (const auto& stem : stems) {
-            INFO(entry.key << " contains '" << stem << "'");
-            CHECK(folded.find(fold_case(stem)) == std::string::npos);
+    const auto check_words = [&stems](std::string_view path, std::string_view prefix, bool ui) {
+        const auto texts = data::parse_pd(shipped_text(path));
+        REQUIRE(texts.ok());
+        std::size_t checked = 0;
+        for (const auto& entry : texts.file.entries) {
+            if (!entry.key.starts_with(prefix) && !(ui && entry.key.starts_with("ui.rel.")))
+                continue;
+            ++checked;
+            const auto folded = fold_case(entry.value.text);
+            for (const auto& stem : stems) {
+                INFO(entry.key << " contains '" << stem << "'");
+                CHECK(folded.find(fold_case(stem)) == std::string::npos);
+            }
         }
-    }
-    CHECK(checked > 100);
+        CHECK(checked > 0);
+        if (ui)
+            CHECK(checked > 100);
+        else
+            CHECK(checked >= 56);
+    };
+    check_words("loc/ru/religion.pd", "rel.", true);
+    check_words("loc/ru/events/tooltip_religion.pd", "tooltip.", false);
     // The guard itself folds case: a capitalized review word is caught.
     CHECK(fold_case("Раскольники").find("раскольни") == 0);
 }

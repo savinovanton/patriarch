@@ -59,7 +59,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(queue.check_state(jobs, False), "failed")
 
     def test_each_ci_job_required_for_integration_and_protection(self):
-        self.assertEqual(len(queue.CI_JOBS), 22)
+        self.assertEqual(len(queue.CI_JOBS), 23)
         for missing in sorted(queue.CI_JOBS):
             with self.subTest(missing=missing):
                 names = queue.CI_JOBS - {missing}
@@ -87,6 +87,11 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(queue.strong(config))
 
     def test_status_requires_all_performance_jobs(self):
+        self.assertEqual(queue.PERFORMANCE_JOBS, {
+            "Build benchmark (baseline 1/2)", "Build benchmark (baseline 2/2)",
+            "Build benchmark (candidate 1/2)", "Build benchmark (candidate 2/2)",
+            "Performance regression",
+        })
         runs = [
             dict(id=1, path=".github/workflows/ci.yml", status="completed", conclusion="success"),
             dict(id=2, path=".github/workflows/performance.yml", status="completed",
@@ -110,6 +115,12 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(queue.status("sha", ["src/core/model.cpp"]), "green")
 
         performance_jobs.pop()
+        with patch.object(queue, "api", side_effect=api_response):
+            self.assertEqual(queue.status("sha", ["src/core/model.cpp"]), "blocked")
+
+        performance_jobs[:] = [dict(name=name, status="completed", conclusion="success")
+                               for name in ("Build benchmark (baseline)",
+                                            "Build benchmark (candidate)", "Performance regression")]
         with patch.object(queue, "api", side_effect=api_response):
             self.assertEqual(queue.status("sha", ["src/core/model.cpp"]), "blocked")
 
@@ -162,6 +173,11 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(ci_paths.classify(["docs/dev/data-reference.md"]), {"schema"})
         for paths in ([], ["unknown"], ["tools/foo.py"]):
             self.assertEqual(ci_paths.classify(paths), {"full"})
+
+    def test_performance_paths_cover_benchmark_helpers_and_cmake_modules(self):
+        for path in ("tools/bench_parts.py", "tools/bench_compare.py", "cmake/LogicInputs.cmake"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(queue.PERF.match(path))
 
     def test_metrics_exclude_envelope(self):
         start, end = "2026-12-12T00:00:00Z", "2026-12-12T00:10:00Z"

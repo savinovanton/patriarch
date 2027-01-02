@@ -93,6 +93,8 @@ struct TickContext {
     std::span<const RebelEndChange> rebel_ends{};
     std::span<const FrontStateChange> front_state_changes{};
     std::span<const ArmyChange> army_changes{};
+    /// Daily faith drift appends to the same tick-local stream as accepted religious commands.
+    std::vector<religion::LogEntry>* religion_changes = nullptr;
     /// A due goal must resolve before events.dispatch reads this day, not one tick later.
     std::array<game::GoalState, game::kGoalSlots> goal_results{};
     std::optional<cmd::EndGame> game_end = {};  ///< Daily result, published before event dispatch.

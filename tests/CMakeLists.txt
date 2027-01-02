@@ -1,5 +1,10 @@
-find_package(doctest CONFIG REQUIRED)
-find_package(zstd CONFIG REQUIRED)
+set(logic_package_scope "")
+if(MSVC AND PATRIARCH_CI_LOGIC_SHARD AND NOT PATRIARCH_SANITIZE_ADDRESS AND NOT PATRIARCH_BUILD_ENGINE)
+    # The shared-input inventory is generated after the top-level tools targets exist.
+    set(logic_package_scope GLOBAL)
+endif()
+find_package(doctest CONFIG REQUIRED ${logic_package_scope})
+find_package(zstd CONFIG REQUIRED ${logic_package_scope})
 find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 
 include(CTest)
@@ -101,6 +106,7 @@ add_executable(patriarch_tests
     ai_estate_administration_test.cpp
     ai_estate_policy_test.cpp
     ai_political_planner_test.cpp
+    ai_faith_planner_test.cpp
     ai_event_choice_test.cpp
     ai_report_test.cpp
     ai_privacy_test.cpp
@@ -108,6 +114,7 @@ add_executable(patriarch_tests
     ${CMAKE_SOURCE_DIR}/tools/simcli/ai_statistics.cpp
     ${CMAKE_SOURCE_DIR}/tools/simcli/ai_report.cpp
     ai_utility_test.cpp
+    ai_goal_affinity_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
     diplomacy_content_test.cpp
@@ -124,6 +131,8 @@ add_executable(patriarch_tests
     religion_marriage_test.cpp
     religion_stance_test.cpp
     religion_stance_replay_test.cpp
+    religion_ai_stance_test.cpp
+    religion_ai_acceptance_test.cpp
     church_commands_test.cpp
     church_council_test.cpp
     church_monthly_test.cpp
@@ -287,6 +296,7 @@ add_executable(patriarch_tests
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp
+    diplomacy_acceptance_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
@@ -368,6 +378,9 @@ add_executable(patriarch_tests
     event_army_effects_test.cpp
     event_army_script_test.cpp
     event_army_triggers_test.cpp
+    event_religion_effects_test.cpp
+    event_religion_triggers_test.cpp
+    event_religion_dispatch_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp
@@ -425,7 +438,7 @@ add_executable(patriarch_tests
 
 if(PATRIARCH_BUILD_TOOLS)
     # contentlint's library part (E4-T08) is tested through its API with in-memory corpora.
-    target_sources(patriarch_tests PRIVATE contentlint_test.cpp)
+    target_sources(patriarch_tests PRIVATE contentlint_test.cpp event_religion_script_test.cpp)
     target_link_libraries(patriarch_tests PRIVATE patriarch::contentlint)
 endif()
 
@@ -518,6 +531,7 @@ if(PATRIARCH_BUILD_ENGINE)
         economy_snapshot_test.cpp
         event_log_view_test.cpp
         event_option_view_test.cpp
+        event_religion_option_view_test.cpp
         event_view_test.cpp
         journal_window_test.cpp
         ../apps/spike/journal_session.cpp
@@ -624,3 +638,5 @@ endif()
 
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/doctest_case_properties.cmake")
+
+include("${CMAKE_SOURCE_DIR}/cmake/LogicInputs.cmake")

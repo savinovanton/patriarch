@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <variant>
 #include <vector>
 
 using namespace pat::sim;
@@ -80,7 +81,17 @@ void check_denial(const World& world,
                   const CommandContent& content,
                   rel::Denial code,
                   Date retry_on = kNoDate) {
-    const auto verdict = validate(world, command, content);
+    auto source = CommandSource::External;
+    if (std::holds_alternative<cmd::ApplyFaithStance>(command.payload)) {
+        // An external apply must never bypass the source gate. The event or
+        // scheduled transition itself still needs its own specific rejection.
+        const auto external = validate(world, command, content, source);
+        REQUIRE_FALSE(external);
+        CHECK(external.error().reason == Rejection::NotAuthorized);
+        CHECK(external.error().code == static_cast<std::uint16_t>(rel::Denial::InternalOnly));
+        source = CommandSource::Internal;
+    }
+    const auto verdict = validate(world, command, content, source);
     REQUIRE_FALSE(verdict);
     CHECK(verdict.error().code == static_cast<std::uint16_t>(code));
     CHECK(verdict.error().retry_on == retry_on);

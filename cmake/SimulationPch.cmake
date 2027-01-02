@@ -56,11 +56,21 @@ function(patriarch_simulation_precompile_model)
         endif()
     endforeach()
 
-    # Debug and ASan use the same split as the optimized jobs. Select the
-    # latter explicitly so the other jobs keep their original PCH footprint.
-    set(ui_pch FALSE)
+    # The two clang-cl jobs build both test suites. Keep their wider headers
+    # out of split configurations and sanitizer builds.
+    set(clang_cl_pch FALSE)
+    if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT PATRIARCH_SANITIZE_ADDRESS
+       AND NOT PATRIARCH_CI_SEPARATE_LOGIC AND NOT PATRIARCH_CI_LOGIC_SHARD)
+        set(clang_cl_pch TRUE)
+    endif()
+    set(ui_pch ${clang_cl_pch})
     set(simulation_header "${sim_dir}/include/pat/sim/simulation.hpp")
-    set(runtime_headers "${simulation_header}" "${sim_dir}/include/pat/sim/save.hpp")
+    set(runtime_headers "${simulation_header}")
+    # save.hpp includes <future>. With clang-cl 19, precompiling it can corrupt the
+    # heap when a refused order leaves a promise unfulfilled. Include it normally.
+    if(NOT clang_cl_pch)
+        list(APPEND runtime_headers "${sim_dir}/include/pat/sim/save.hpp")
+    endif()
     set(data_dir "${CMAKE_SOURCE_DIR}/src/data/include/pat/data")
     set(content_loader "${data_dir}/content_loader.hpp")
     set(test_headers ${runtime_headers} "${sim_dir}/include/pat/sim/replay.hpp" "${content_loader}")
@@ -112,10 +122,15 @@ function(patriarch_simulation_precompile_model)
                                   "${simulation_header}" <benchmark/benchmark.h>)
     endif()
 
-    if(linux_pch AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        # Clang builds the runtime in the main simulation library. Keep loaders
-        # out of that library and the standalone schema target independent of sim.
-        target_precompile_headers(patriarch_sim PRIVATE ${runtime_headers})
+    if(linux_pch OR clang_cl_pch)
+        # Keep the wider headers local to static libraries and executables on
+        # Linux. The split GCC object modules above must stay free of .gch files.
+        # Only clang-cl precompiles the runtime headers on the object module.
+        if(clang_cl_pch)
+            target_precompile_headers(patriarch_sim_runtime PRIVATE ${runtime_headers})
+        else()
+            target_precompile_headers(patriarch_sim PRIVATE ${runtime_headers})
+        endif()
         if(TARGET patriarch_data)
             target_precompile_headers(patriarch_data PRIVATE "${data_dir}/schema.hpp")
         endif()
@@ -125,18 +140,21 @@ function(patriarch_simulation_precompile_model)
             endif()
         endforeach()
         if(TARGET patriarch_save_fixtures)
-            target_precompile_headers(patriarch_save_fixtures PRIVATE <doctest/doctest.h> "${world_header}")
+            if(linux_pch)
+                target_precompile_headers(patriarch_save_fixtures PRIVATE <doctest/doctest.h>)
+            endif()
+            target_precompile_headers(patriarch_save_fixtures PRIVATE "${world_header}")
         endif()
         if(TARGET patriarch_tests)
             target_precompile_headers(patriarch_tests PRIVATE ${test_headers})
         endif()
-        foreach(target IN ITEMS simcli patriarch_stress bench)
+        foreach(target IN ITEMS simcli patriarch_stress)
             if(TARGET "${target}")
                 target_precompile_headers("${target}" PRIVATE "${world_header}" "${command_header}")
             endif()
         endforeach()
-        if(TARGET bench)
-            target_precompile_headers(bench PRIVATE <benchmark/benchmark.h>)
+        if(linux_pch AND TARGET bench)
+            target_precompile_headers(bench PRIVATE "${world_header}" "${command_header}" <benchmark/benchmark.h>)
         endif()
     endif()
 

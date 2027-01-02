@@ -8,6 +8,7 @@
 #include "pat/sim/religion/text.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace pat::sim::religion {
 using Verdict = core::Result<void, CommandError>;
@@ -119,6 +120,15 @@ Verdict validate_command(const World& world,
         return result;
     using Change = cmd::AdjustChurchState;
     if (c.kind == Change::kDelta) {
+        if (c.field == Change::kCouncilSupport) {
+            const auto& church = world.religion().church;
+            if (church.council_stage != CouncilStage::Convened)
+                return deny(Denial::NoCouncil, Rejection::InvalidState);
+            const auto support = static_cast<std::int64_t>(church.council_support_x100) + c.delta_x100;
+            if (support < 0 || support > std::numeric_limits<std::int32_t>::max())
+                return deny(Denial::BadValue, Rejection::InvalidArgument);
+            return Verdict::ok();
+        }
         if (c.field < Change::kAuthority || c.field > Change::kVetoHeat)
             return deny(Denial::BadValue, Rejection::InvalidArgument);
         return Verdict::ok();
@@ -142,6 +152,12 @@ Verdict validate_command(const World& world,
 void apply_command(World& world, const cmd::AdjustChurchState& c, const CommandContent&) {
     auto next = world.religion().church;
     if (c.kind == cmd::AdjustChurchState::kDelta) {
+        if (c.field == cmd::AdjustChurchState::kCouncilSupport) {
+            // Support is an accumulated total, independent of the four bounded Church metrics.
+            next.council_support_x100 += c.delta_x100;
+            PAT_VERIFY(world.set_church_state(next));
+            return;
+        }
         const std::array fields{
             &next.authority_x100, &next.unity_x100, &next.dependence_x100, &next.veto_heat_x100};
         auto& metric = *fields[c.field - 1];

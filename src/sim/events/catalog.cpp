@@ -364,6 +364,12 @@ constexpr OnSpec kOnActions[] = {
     {146, "on_ai_goal_changed", "dynasty:d", "", false},
     {147, "on_ai_tier_changed", "dynasty:d", "", false},
     {148, "on_ai_archetype_changed", "dynasty:d", "head:c", false},
+    {150, "on_faith_changed", "dynasty:d", "head:c", false},
+    {151, "on_faith_share_threshold", "province:p", "owner:d", false},
+    {152, "on_church_state_changed", "realm:r", "", false},
+    {153, "on_church_favor_threshold", "dynasty:d", "", false},
+    {154, "on_church_agenda_changed", "realm:r", "", false},
+    {155, "on_church_council", "realm:r", "", false},
     {160, "on_goal_resolved", "dynasty:d", "", false},
     {161, "on_goal_changed", "dynasty:d", "", false},
     {162, "on_game_end", "realm:r", "", false},
@@ -372,13 +378,12 @@ constexpr OnSpec kOnActions[] = {
 };
 
 // Reserved for later epics (section 8.1): subscribing is an error until the epic switches them on.
-constexpr std::array<std::pair<std::uint16_t, std::string_view>, 6> kReservedOnActions{{
+constexpr std::array<std::pair<std::uint16_t, std::string_view>, 5> kReservedOnActions{{
     {120, "on_scheme_started"},
     {121, "on_scheme_discovered"},
     {122, "on_scheme_completed"},
     {140, "on_treaty_signed"},
     {141, "on_treaty_broken"},
-    {150, "on_faith_changed"},
 }};
 
 void add_transition(Catalog& c, std::uint16_t code, std::string_view name, ScopeKind from, ScopeKind to) {

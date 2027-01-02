@@ -11,6 +11,8 @@
 #include <optional>
 #include <vector>
 
+#include "event_changes.hpp"
+
 namespace pat::sim::religion {
 namespace {
 
@@ -338,9 +340,14 @@ std::uint8_t province_owner_faith(const World& world, ProvinceId province) {
     return owner.valid() ? world.dynasty_faith(owner).faith : kEmptyFaith;
 }
 
+std::uint8_t dominant_faith(const ProvinceFaithRow& row, const ReligionRules& rules) {
+    const auto slot = dominant_slot(row, rules);
+    return slot == kNoSlot ? kEmptyFaith : row.faith[slot];
+}
+
 std::uint8_t faith_share_band(const ProvinceFaithRow& row, const ReligionRules& rules) {
-    const auto dominant = dominant_slot(row, rules);
-    auto band = dominant == kNoSlot ? kNoDominant : std::min(row.faith[dominant], kNoDominant);
+    const auto dominant = dominant_faith(row, rules);
+    auto band = dominant == kEmptyFaith ? kNoDominant : std::min(dominant, kNoDominant);
     for (std::size_t i = 0; i < row.faith.size() && row.faith[i] != kEmptyFaith; ++i) {
         if (row.share_pm[i] < rules.shares_minority_pm)
             band = static_cast<std::uint8_t>(band | (1U << (i + 4)));
@@ -474,7 +481,8 @@ ProvinceFaithRow step_faith_shares(const ProvinceFaithRow& before,
 void tick_faith_shares(World& world,
                        const ReligionRules& rules,
                        const army::ProvinceGraph* graph,
-                       std::span<const ProvinceId> graph_provinces) {
+                       std::span<const ProvinceId> graph_provinces,
+                       std::vector<LogEntry>* events) {
     if (!world.religion_enabled() || world.today().day() > economy::kStaggerDays)
         return;
 
@@ -507,7 +515,10 @@ void tick_faith_shares(World& world,
         if (!nodes.empty() && nodes[index / stride] != army::kNoNode)
             add_neighbors(world, *graph, graph_provinces, nodes[index / stride], input);
         const auto after = step_faith_shares(before, rules, input);
+        const auto cursor = world.religion().meta.log_seq;
         (void)store_shares(world, before, after, rules);
+        if (events && cursor != world.religion().meta.log_seq)
+            append_event_rows(*events, world, cursor);
     }
 }
 

@@ -15,6 +15,7 @@ if(PATRIARCH_BUILD_TESTS)
 endif()
 
 target_sources(bench PRIVATE telemetry_bench.cpp marriage_candidates_bench.cpp crisis_plot_bench.cpp army_move_bench.cpp army_supply_bench.cpp army_battle_bench.cpp army_upkeep_bench.cpp army_siege_bench.cpp)
+target_sources(bench PRIVATE diplomacy_acceptance_bench.cpp)
 target_link_libraries(bench PRIVATE patriarch::sim)
 if(PATRIARCH_BUILD_TESTS)
     add_test(NAME bench_telemetry COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_smoke_test.py" "$<TARGET_FILE:bench>" "$<TARGET_FILE_DIR:bench>/bench-telemetry.json")

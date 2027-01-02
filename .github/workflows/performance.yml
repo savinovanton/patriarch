@@ -33,13 +33,14 @@ env:
 jobs:
   build:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: Build benchmark (${{ matrix.role }})
+    name: Build benchmark (${{ matrix.role }} ${{ matrix.part }}/2)
     runs-on: windows-2022
     timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
         role: [baseline, candidate]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,6 +51,7 @@ jobs:
         shell: pwsh
         env:
           ROLE: ${{ matrix.role }}
+          PART: ${{ matrix.part }}
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath
@@ -64,7 +66,8 @@ jobs:
           }
           $arguments = @(
             'tools/bench_gate.py',
-            '--build-only', $env:ROLE,
+            '--build-part', $env:ROLE,
+            '--part', $env:PART,
             '--ninja', $ninja,
             '--suite', 'bench/baselines/suite.json',
             '--reference', 'bench/baselines/reference.json',
@@ -79,7 +82,7 @@ jobs:
       - name: Transfer benchmark input
         uses: actions/upload-artifact@v7
         with:
-          name: performance-input-${{ matrix.role }}
+          name: performance-input-${{ matrix.role }}-${{ matrix.part }}
           path: out/performance/package/
           retention-days: 1
           if-no-files-found: error
@@ -88,7 +91,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: performance-build-${{ matrix.role }}
+          name: performance-build-${{ matrix.role }}-${{ matrix.part }}
           path: out/performance/reports/
           retention-days: 14
           if-no-files-found: error
@@ -103,28 +106,49 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
-      - name: Require both builds
+      - name: Require all four build parts
         if: needs.build.result != 'success'
         shell: pwsh
-        run: throw 'Both benchmark builds must succeed before measurement'
+        run: throw 'All four benchmark build parts must succeed before linking and measurement'
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v6
         with:
-          name: performance-input-baseline
-          path: out/inputs/baseline
+          name: performance-input-baseline-1
+          path: out/inputs/baseline/part-1
       - uses: actions/download-artifact@v6
         with:
-          name: performance-input-candidate
-          path: out/inputs/candidate
-      - name: Measure both versions on this runner
+          name: performance-input-baseline-2
+          path: out/inputs/baseline/part-2
+      - uses: actions/download-artifact@v6
+        with:
+          name: performance-input-candidate-1
+          path: out/inputs/candidate/part-1
+      - uses: actions/download-artifact@v6
+        with:
+          name: performance-input-candidate-2
+          path: out/inputs/candidate/part-2
+      - uses: ./.github/actions/setup-vcpkg
+      - name: Link and measure both versions on this runner
         shell: pwsh
         run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'Visual Studio 2022 x64 tools with CMake are required' }
+          $ninja = Join-Path $vs 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe'
+          $devShell = Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1'
+          $vcpkg = $env:VCPKG_ROOT
+          & $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:VCPKG_ROOT = $vcpkg
+          if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64' -or !(Get-Command cl.exe -ErrorAction SilentlyContinue) -or !(Test-Path -LiteralPath $ninja -PathType Leaf)) {
+            throw 'MSVC x64 and the Visual Studio copy of Ninja are required'
+          }
           $arguments = @(
             'tools/bench_gate.py',
-            '--compare-packages', 'out/inputs',
+            '--compare-parts', 'out/inputs',
+            '--ninja', $ninja,
             '--suite', 'bench/baselines/suite.json',
             '--reference', 'bench/baselines/reference.json',
             '--candidate-sha', $env:CANDIDATE_SHA,
