@@ -1495,6 +1495,7 @@ int main(int argc, char** argv) {
     // on a generated one.
     std::vector<mapdata::SettlementSite> settlements;
     std::vector<mapdata::CityLandmark> landmarks;
+    bool map_georeferenced = false;
     {
         const auto t_towns = std::chrono::steady_clock::now();
         const auto& keys = map_keys;
@@ -1504,6 +1505,7 @@ int main(int argc, char** argv) {
             if (auto g = mapdata::load_map_georef(opt.map_file)) {
                 if (auto created_projection = mapdata::GeoProjection::create(g.value())) {
                     projection.emplace(created_projection.value());
+                    map_georeferenced = true;
                 }
             }
             if (!keys.empty()) {
@@ -1604,6 +1606,15 @@ int main(int argc, char** argv) {
         }
         PAT_LOG_INFO("spike", "roads: {} routed, {} unrouted", roads.roads.size(), roads.unrouted.size());
     }
+    const bool interactive_camera = !capturing && !opt.bench && !opt.bench_save && !desc.hidden &&
+                                    opt.shot_file.empty() && opt.ui_scene.empty();
+    const bool complete_geo_map = !opt.map_file.empty() && map_georeferenced && polities.active() &&
+                                  !map.province_list.empty() &&
+                                  std::all_of(map.province_list.begin(), map.province_list.end(),
+                                              [&](const mapdata::Province& province) {
+                                                  return province.id > 0 && province.id <= map_keys.size() &&
+                                                         !map_keys[province.id - 1].empty();
+                                              });
     MapViewDesc view_desc;
     view_desc.lock_scenery = opt.capture && opt.lock_scenery;
     view_desc.rivers = rivers;
@@ -1632,14 +1643,31 @@ int main(int argc, char** argv) {
     limits.min_distance = 18.0f;
     limits.near_style_distance = 60.0f;
     limits.max_distance = std::max(geometry.width, geometry.height) * 1.1f;
-    const bool interactive_camera = !capturing && !opt.bench && !opt.bench_save && !desc.hidden &&
-                                    opt.shot_file.empty() && opt.ui_scene.empty();
     if (interactive_camera) {
-        limits.limit_gameplay_zoom();
+        // All polity extents remain authoritative for the far zoom, independent of physical panning.
+        CameraBounds bounds{geometry.width, geometry.height, 0.0f, 0.0f};
+        if (polities.active()) {
+            for (const mapdata::Province& province : map.province_list) {
+                if (polities.polity_of(province.id) != nullptr && province.area_px > 0) {
+                    bounds.min_x = std::min(bounds.min_x, static_cast<float>(province.min_x));
+                    bounds.min_y = std::min(bounds.min_y, static_cast<float>(province.min_y));
+                    bounds.max_x = std::max(bounds.max_x, static_cast<float>(province.max_x) + 1.0f);
+                    bounds.max_y = std::max(bounds.max_y, static_cast<float>(province.max_y) + 1.0f);
+                }
+            }
+        }
+        limits.limit_gameplay_zoom(bounds);
+        if (complete_geo_map && bounds.valid()) {
+            // Full real geography includes neutral shores, sea and remote islands. Captures,
+            // incomplete real maps and generated maps retain their original navigation behavior.
+            limits.geographic_bounds = {0.0f, 0.0f, geometry.width, geometry.height};
+        }
     }
     OrbitCamera camera(limits);
+    camera.set_viewport_aspect(static_cast<float>(std::max(rdesc.size.w, 1)) /
+                               static_cast<float>(std::max(rdesc.size.h, 1)));
     camera.set_focus(geometry.width * 0.5f, geometry.height * 0.5f);
-    camera.set_distance(geometry.width * 0.62f);  // clamped to the regional view during play
+    camera.set_distance(geometry.width * 0.62f);  // clamped to the gameplay extent during play
     view->set_mode(static_cast<MapMode>(opt.start_mode));
     if (opt.view_dist > 0.0f) {
         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
@@ -3095,6 +3123,11 @@ int main(int argc, char** argv) {
                                 province->show(false);
                             }
                             if (family_default_view) {
+                                // The angled menu backdrop ends here. Start a fresh geographic
+                                // session north-up and leave subsequent turns to the player.
+                                if (interactive_camera && complete_geo_map) {
+                                    camera.set_yaw(0.0f);
+                                }
                                 const auto owned =
                                     world_snapshot->provinces_of(pat::game::viewpoint_dynasty(*world_snapshot));
                                 if (!owned.empty()) {
@@ -3846,6 +3879,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const float width_px = static_cast<float>(std::max(px.w, 1));
         const float height_px = static_cast<float>(std::max(px.h, 1));
         const float aspect = width_px / height_px;
+        camera.set_viewport_aspect(aspect);
         // Capture mode steps by the frame rate of the video, never by the real clock: the same flight gives the same frames.
         const float frame_dt = capturing ? 1.0f / static_cast<float>(opt.capture_fps)
                                          : std::clamp(static_cast<float>(frame_start - last_frame_ns) * 1e-9f, 0.0001f, 0.1f);
